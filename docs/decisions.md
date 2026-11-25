@@ -13,3 +13,12 @@ SPEC に書かれていない判断、および版の差し替えを 1 行ずつ
 - compileSdk を 36 → 37.1 に変更(targetSdk 36 は維持): SPEC 第2.2節の Compose 1.13.0 が 37.1、core-ktx 1.19.1・lifecycle 2.11.1 が 37 以上の compileSdk を要求し、36 ではビルドできないため。本人の指示(案A)による。実行時挙動は targetSdk で決まり変わらない。
 - debug の推移依存に material3 1.5.0 が入る(`ui-tooling` 経由)。直接依存でもコード使用でもなく、release には含まれないため許容した。
 - AGP を SPEC の 9.5.1 → 9.5.2 に変更: 本人の指示による。9.5.2 は Google Maven に存在する安定版(9.5.x のパッチ)で、`assembleDebug`・`assembleRelease`・実機の smoke-M0 が 9.5.2 で通ることを確認済み。Gradle 9.6.0 は据え置き。
+
+## M1
+
+- Manifest に `<queries>`(MAIN + LAUNCHER の intent)を追加: Android 11+ のパッケージ可視性により、宣言がないと `LauncherApps.getActivityList` が 3 件(Play Store・Settings・自分)しか返さなかったため(実機で確認)。権限ではなく、`QUERY_ALL_PACKAGES` は SPEC の権限制限に反するので使わない。
+- 同一パッケージに起動口が複数あるアプリは 1 件にまとめた(`distinctBy packageName`、起動は先頭の口): `AppEntry` が packageName 単位で、6.5 の並び順の同値比較も packageName のため。
+- M1 の Home は検証用に「全アプリの縦リスト(見出しなし、アルファベット順)」にした。M2 でお気に入りリスト+ドロワーに置き換える。
+- `AppGrouping`(頭文字決定・並び順・グループ化・検索)と単体テストは M2 の対象だが、M1 の並び順に必要なため前倒しで実装した。
+- アイコンキャッシュは LRU 64 件にした: SPEC は「表示中の項目分」としか定めておらず、画面に出る行数(約 17 行)に余裕を持たせるため。
+- アプリ更新時のアイコン差し替えは M1 では扱わない(キャッシュは起動中保持。プロセス再起動で更新される)。

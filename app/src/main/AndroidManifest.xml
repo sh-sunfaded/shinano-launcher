@@ -3,6 +3,14 @@
 
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- Android 11+ のパッケージ可視性: 起動可能アプリを LauncherApps で全件列挙するために必要。権限ではない。 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".LauncherApp"
         android:allowBackup="false"
