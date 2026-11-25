@@ -1,0 +1,6 @@
+<resources>
+    <!-- ウィンドウ用の最小テーマ(フレームワーク標準。material は使わない)。UI の色は Compose 側 theme/ に置く。 -->
+    <style name="Theme.ShinanoLauncher" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+</resources>
