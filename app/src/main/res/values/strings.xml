@@ -8,4 +8,8 @@
     <string name="menu_add_favorite">お気に入りに追加</string>
     <string name="notif_listener_label">Shinano Launcher</string>
     <string name="notif_enable_band">通知を有効にする</string>
+    <string name="reply_hint">返信</string>
+    <string name="reply_send">送信</string>
+    <string name="reply_sent">送信済み</string>
+    <string name="reply_failed">送れませんでした</string>
 </resources>

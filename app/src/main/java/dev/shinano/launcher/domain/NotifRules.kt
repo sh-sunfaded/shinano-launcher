@@ -6,7 +6,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * 埋め込み通知の 1 件(SPEC 6.6)。replyTarget は M4(インライン返信)で足す。
+ * 埋め込み通知の 1 件(SPEC 6.6)。返信可能な Action があれば [replyTarget] を作る。
  * [contentIntent] は framework の型だが、domain には保持だけで呼び出しはしない(JVM テスト可能)。
  */
 data class NotifSnapshot(
@@ -15,6 +15,7 @@ data class NotifSnapshot(
     val title: String?,
     val text: String?,
     val postedAt: Long,
+    val replyTarget: ReplyTarget? = null,
     val contentIntent: PendingIntent? = null,
 )
 
@@ -28,6 +29,7 @@ data class RawNotif(
     val title: String?,
     val text: String?,
     val contentIntent: PendingIntent? = null,
+    val replyTarget: ReplyTarget? = null,
 )
 
 /**
@@ -74,7 +76,15 @@ object NotifRules {
     fun post(state: NotifState, raw: RawNotif, ownPackage: String): NotifState {
         val cleared = remove(state, raw.key, raw.packageName)
         if (!accepts(raw, ownPackage)) return cleared
-        val snap = NotifSnapshot(raw.key, raw.packageName, raw.title, raw.text, raw.postedAt, raw.contentIntent)
+        val snap = NotifSnapshot(
+            key = raw.key,
+            packageName = raw.packageName,
+            title = raw.title,
+            text = raw.text,
+            postedAt = raw.postedAt,
+            replyTarget = raw.replyTarget,
+            contentIntent = raw.contentIntent,
+        )
 
         // 新しい通知を先頭に置いてから投稿時刻の降順に並べる(安定ソートなので同時刻は新着が先)。
         val ofPackage = (listOf(snap) + cleared.snapshots[raw.packageName].orEmpty())

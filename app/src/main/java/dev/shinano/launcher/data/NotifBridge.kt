@@ -1,8 +1,11 @@
 package dev.shinano.launcher.data
 
 import android.app.Notification
+import android.app.PendingIntent
+import android.app.RemoteInput
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.os.Parcelable
 import android.service.notification.NotificationListenerService
@@ -13,6 +16,7 @@ import androidx.core.os.BundleCompat
 import dev.shinano.launcher.domain.NotifRules
 import dev.shinano.launcher.domain.NotifState
 import dev.shinano.launcher.domain.RawNotif
+import dev.shinano.launcher.domain.ReplyTarget
 import dev.shinano.launcher.service.LauncherNotificationListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -118,7 +122,48 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
             title = title,
             text = text,
             contentIntent = n.contentIntent,
+            replyTarget = replyTargetOf(n),
         )
+    }
+
+    /** 6.3 の 1: 返信に使う Action を選び、PendingIntent と RemoteInput を [ReplyTarget] にする。 */
+    private fun replyTargetOf(n: Notification): ReplyTarget? {
+        val actions = n.actions ?: return null
+        val infos = actions.map { action ->
+            ReplyTarget.ActionInfo(
+                isReplySemantic = action.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY,
+                hasFreeFormInput = action.remoteInputs?.any { it.allowFreeFormInput } == true,
+            )
+        }
+        val action = ReplyTarget.pickIndex(infos)?.let { actions[it] } ?: return null
+        val pendingIntent = action.actionIntent ?: return null
+        val inputs = action.remoteInputs ?: return null
+        val freeForm = inputs.firstOrNull { it.allowFreeFormInput } ?: return null
+        return ReplyTarget(pendingIntent, inputs, freeForm.resultKey)
+    }
+
+    /**
+     * 6.3 の 2〜3: 入力文字を RemoteInput の結果として積み、通知の PendingIntent を介して OS に送信を委ねる。
+     * 送信そのもの(相手アプリでの処理)の成否は分からないので、PendingIntent を送れたかを返す。
+     * 入力文字はログに出さない。
+     *
+     * @return 送れたら true。取り消し済みの PendingIntent などで送れなければ false
+     */
+    fun sendReply(target: ReplyTarget, text: String): Boolean {
+        return try {
+            val replyIntent = Intent()
+            val results = Bundle().apply { putCharSequence(target.resultKey, text) }
+            RemoteInput.addResultsToIntent(target.remoteInputs, replyIntent, results)
+            RemoteInput.setResultsSource(replyIntent, RemoteInput.SOURCE_FREE_FORM_INPUT)
+            target.actionIntent.send(context, 0, replyIntent)
+            true
+        } catch (e: PendingIntent.CanceledException) {
+            Log.w(TAG, "reply failed: pending intent canceled", e)
+            false
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "reply failed", e)
+            false
+        }
     }
 
     /** MessagingStyle(EXTRA_MESSAGES がある)の最新メッセージを (送信者, 本文) で返す。 */

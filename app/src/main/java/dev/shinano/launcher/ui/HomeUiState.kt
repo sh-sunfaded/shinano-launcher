@@ -3,6 +3,7 @@ package dev.shinano.launcher.ui
 import dev.shinano.launcher.domain.AppEntry
 import dev.shinano.launcher.domain.GroupedApps
 import dev.shinano.launcher.domain.NotifSnapshot
+import dev.shinano.launcher.domain.ReplyStatus
 
 /**
  * 画面状態は 1 つの [HomeUiState] に集約し、ドロワー・索引・検索の状態はすべてここから派生させる(SPEC 6.1)。
@@ -26,4 +27,6 @@ data class HomeUiState(
     val countByPkg: Map<String, Int> = emptyMap(),
     /** 通知を展開中のお気に入り。 */
     val expanded: Set<String> = emptySet(),
+    /** 返信の送信状態(通知の key → 送信済み/失敗)。表示に使うときは [ReplyStatus.effective] を通す。 */
+    val replyStatus: Map<String, ReplyStatus> = emptyMap(),
 )

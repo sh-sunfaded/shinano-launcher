@@ -56,3 +56,16 @@ SPEC に書かれていない判断、および版の差し替えを 1 行ずつ
 - 会話通知の件名は `EXTRA_CONVERSATION_TITLE` を優先し、なければ `EXTRA_TITLE`(6.4「会話通知なら会話名」)。MessagingStyle の最新メッセージは、送信者名(`senderPerson` の name、なければ `sender`)を付けて「送信者: 本文」にする。
 - お気に入りでないアプリの通知は、保持はするが ViewModel の段階で表示から除く(6.4 の取り込み規則は package を問わず適用し、全体上限 100 件に含めるため)。
 - 通知本文タップは `contentIntent.send()`。取り消されている・送れないときはログに残して当該アプリを起動する(F8「なければ当該アプリを起動」の拡張)。
+
+## M4
+
+- Home のリストに `imePadding()` を足した: 返信の入力欄がキーボードに隠れないため。SPEC 第7節は Home に statusBars / navigationBars のみを挙げ imePadding はドロワーだけだが、M4 で Home にも入力欄ができたので必要になった。
+- 返信できる通知(replyTarget あり)すべてに、展開したカードの直下へ入力欄と送信ボタンを常時出す(F9「RemoteInput つき通知すべて」)。
+- 返信に使う Action は、「自由入力可の RemoteInput を持つ Action」だけを候補にし、その中で `SEMANTIC_ACTION_REPLY` を優先、なければ最初のもの(6.3 の 1 の読み替え)。SEMANTIC_ACTION_REPLY でも選択肢だけで自由入力できない Action は、文字を送れないので候補から外す。
+- 送信は `RemoteInput.addResultsToIntent` のあと `setResultsSource(SOURCE_FREE_FORM_INPUT)` を付け、通知の PendingIntent で OS に委ねる。「成功」は PendingIntent を送れたことを指し、相手アプリでの処理の成否までは分からない(6.3 の 3〜5 のとおり OS に委ねる設計のため)。
+- 返信の入力欄の文字は、通知の key ごとに ViewModel が持つ。折りたたみ・スクロール・送信失敗で消えないようにするため。通知が消えたら破棄する。
+- 送信済みの状態は、そのときの通知の投稿時刻とセットで持ち、通知が更新されて投稿時刻が変わったら解除して入力欄を戻す: 相手アプリが返信を反映して通知を出し直したとき、次のメッセージにも返せるようにするため。
+- 「送れませんでした」は、入力が編集されたら消える。送信ボタンは入力が空白のあいだ薄く押せない。IME のアクションは「送信」(Enter でも送れる)。
+- 入力文字はログに出さない(失敗の理由だけ `Log.w`)。
+- 並べ替え中に、通知カードの送信をタップしたら並べ替えを中断する(他の操作が来たら中断する規則の延長)。
+- 実在の会話に送らずに確認できるよう、テスト用アプリを `tools/testnotifier/` に置いた(アプリ本体の `settings.gradle.kts` には含めない別ビルド)。返信付き通知(ok)、取り消し済みの PendingIntent を持つ通知(fail)、長文(long)を出せる。使い方は同ディレクトリの README。

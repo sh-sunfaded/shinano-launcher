@@ -9,11 +9,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.shinano.launcher.domain.NotifSnapshot
+import dev.shinano.launcher.domain.ReplyStatus
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -35,6 +37,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -100,7 +103,8 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .imePadding(),
         ) {
             // 通知アクセスが有効でない間は常に表示する(F10)。有効になれば消える。
             if (state.ready && !state.listenerEnabled) NotifAccessBand()
@@ -111,6 +115,9 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 onCommitOrder = viewModel::setFavoriteOrder,
                 onToggleExpanded = viewModel::toggleExpanded,
                 onOpenNotification = viewModel::openNotification,
+                draftFor = viewModel::draftFor,
+                onSendReply = viewModel::sendReply,
+                onReplyEdited = viewModel::onReplyEdited,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         }
@@ -191,6 +198,9 @@ private fun FavoritesList(
     onCommitOrder: (List<String>) -> Unit,
     onToggleExpanded: (String) -> Unit,
     onOpenNotification: (NotifSnapshot) -> Unit,
+    draftFor: (String) -> TextFieldState,
+    onSendReply: (NotifSnapshot) -> Unit,
+    onReplyEdited: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val favorites = state.favorites
@@ -297,7 +307,14 @@ private fun FavoritesList(
                 )
                 if (pkg in state.expanded) {
                     notifs.forEach { n ->
-                        NotifCard(n, onClick = { if (reorderPkg != null) cancelReorder() else onOpenNotification(n) })
+                        NotifCard(
+                            notif = n,
+                            status = ReplyStatus.effective(state.replyStatus[n.key], n.postedAt),
+                            draft = if (n.replyTarget != null) draftFor(n.key) else null,
+                            onClick = { if (reorderPkg != null) cancelReorder() else onOpenNotification(n) },
+                            onSend = { if (reorderPkg != null) cancelReorder() else onSendReply(n) },
+                            onEdited = { onReplyEdited(n.key) },
+                        )
                     }
                 }
             }

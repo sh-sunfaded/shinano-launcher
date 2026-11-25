@@ -2,11 +2,14 @@ package dev.shinano.launcher.ui
 
 import android.app.PendingIntent
 import android.util.Log
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.AppGrouping
 import dev.shinano.launcher.domain.NotifSnapshot
+import dev.shinano.launcher.domain.ReplyStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +27,10 @@ class HomeViewModel : ViewModel() {
 
     private val drawer = MutableStateFlow(DrawerState())
     private val expanded = MutableStateFlow<Set<String>>(emptySet())
+    private val replyStatus = MutableStateFlow<Map<String, ReplyStatus>>(emptyMap())
+
+    /** 返信の入力欄の状態(通知の key ごと)。折りたたみ・スクロール・失敗しても文字が残るよう ViewModel が持つ。 */
+    private val drafts = HashMap<String, TextFieldState>()
 
     // 入力は 4 つ(apps, favorites, notifications, listenerEnabled)+ 画面内状態。段階的に combine する。
     private val base: StateFlow<HomeUiState> = combine(apps.apps, apps.ready, favorites.favorites, drawer) { all, ready, favs, d ->
@@ -42,12 +49,16 @@ class HomeViewModel : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     /** 通知の加工(お気に入りへの絞り込み)は UI が収集している間だけ行う(WhileSubscribed)。 */
-    val uiState: StateFlow<HomeUiState> = combine(base, notifs.state, notifs.listenerEnabled, expanded) { b, n, enabled, exp ->
+    val uiState: StateFlow<HomeUiState> = combine(base, notifs.state, notifs.listenerEnabled, expanded, replyStatus) { b, n, enabled, exp, rs ->
+        // 消えた通知の入力欄・送信状態は持ち越さない。
+        val liveKeys = n.snapshots.values.flatMapTo(HashSet()) { list -> list.map { it.key } }
+        drafts.keys.retainAll(liveKeys)
         b.copy(
             listenerEnabled = enabled,
             notifByPkg = n.snapshots.filterKeys { it in b.favoritePackages },
             countByPkg = n.countByPackage.filterKeys { it in b.favoritePackages },
             expanded = exp,
+            replyStatus = rs.filterKeys { it in liveKeys },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
@@ -101,6 +112,31 @@ class HomeViewModel : ViewModel() {
             }
         }
         apps.launch(n.packageName)
+    }
+
+    /** 通知の返信入力欄の状態。 */
+    fun draftFor(key: String): TextFieldState = drafts.getOrPut(key) { TextFieldState() }
+
+    /**
+     * インライン返信(F9 / 6.3)。成功したら入力欄を空にして「送信済み」にする(通知自体は消さない)。
+     * 失敗したら入力文字を残したまま「送れませんでした」にする。
+     */
+    fun sendReply(n: NotifSnapshot) {
+        val target = n.replyTarget ?: return
+        val draft = draftFor(n.key)
+        val text = draft.text.toString().trim()
+        if (text.isEmpty()) return
+        if (notifs.sendReply(target, text)) {
+            draft.clearText()
+            replyStatus.update { it + (n.key to ReplyStatus.Sent(n.postedAt)) }
+        } else {
+            replyStatus.update { it + (n.key to ReplyStatus.Failed) }
+        }
+    }
+
+    /** 失敗表示のあとに入力が編集されたら、失敗表示を消す。 */
+    fun onReplyEdited(key: String) {
+        replyStatus.update { if (it[key] == ReplyStatus.Failed) it - key else it }
     }
 
     /** Home が前面に戻るたびに通知アクセスの有効状態を再評価する(F10)。 */
