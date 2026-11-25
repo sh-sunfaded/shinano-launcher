@@ -12,4 +12,6 @@
     <string name="reply_send">送信</string>
     <string name="reply_sent">送信済み</string>
     <string name="reply_failed">送れませんでした</string>
+    <string name="menu_app_info">アプリ情報</string>
+    <string name="menu_uninstall">削除</string>
 </resources>

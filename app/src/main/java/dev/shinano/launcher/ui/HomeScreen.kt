@@ -106,12 +106,16 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
+            // 最上部に固定の時計(S2)。リストはその下をスクロールする。
+            ClockBar()
             // 通知アクセスが有効でない間は常に表示する(F10)。有効になれば消える。
             if (state.ready && !state.listenerEnabled) NotifAccessBand()
             FavoritesList(
                 state = state,
                 onLaunch = viewModel::launch,
                 onRemove = viewModel::removeFavorite,
+                onAppInfo = viewModel::openAppInfo,
+                onUninstall = viewModel::uninstall,
                 onCommitOrder = viewModel::setFavoriteOrder,
                 onToggleExpanded = viewModel::toggleExpanded,
                 onOpenNotification = viewModel::openNotification,
@@ -143,6 +147,8 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 onLaunch = viewModel::launch,
                 onAddFavorite = viewModel::addFavorite,
                 onRemoveFavorite = viewModel::removeFavorite,
+                onAppInfo = viewModel::openAppInfo,
+                onUninstall = viewModel::uninstall,
             )
         }
     }
@@ -195,6 +201,8 @@ private fun FavoritesList(
     state: HomeUiState,
     onLaunch: (String) -> Unit,
     onRemove: (String) -> Unit,
+    onAppInfo: (String) -> Unit,
+    onUninstall: (String) -> Unit,
     onCommitOrder: (List<String>) -> Unit,
     onToggleExpanded: (String) -> Unit,
     onOpenNotification: (NotifSnapshot) -> Unit,
@@ -294,6 +302,14 @@ private fun FavoritesList(
                         MenuItem(stringResource(R.string.menu_remove_favorite)) {
                             cancelReorder()
                             onRemove(pkg)
+                        },
+                        MenuItem(stringResource(R.string.menu_app_info)) {
+                            cancelReorder()
+                            onAppInfo(pkg)
+                        },
+                        MenuItem(stringResource(R.string.menu_uninstall)) {
+                            cancelReorder()
+                            onUninstall(pkg)
                         },
                     ),
                     onLongPress = { if (reorderPkg != null) cancelReorder() },

@@ -80,6 +80,16 @@ class HomeViewModel : ViewModel() {
         uiState.value.searchResults?.firstOrNull()?.let { launch(it.packageName) }
     }
 
+    /** 長押しメニュー「アプリ情報」(S3)。ドロワーは開いたままにする(起動ではないため)。 */
+    fun openAppInfo(packageName: String) {
+        apps.openAppInfo(packageName)
+    }
+
+    /** 長押しメニュー「削除」(S3)。 */
+    fun uninstall(packageName: String) {
+        apps.requestUninstall(packageName)
+    }
+
     fun addFavorite(packageName: String) {
         viewModelScope.launch { favorites.add(packageName) }
     }

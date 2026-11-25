@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,8 +20,10 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -51,6 +54,8 @@ fun DrawerOverlay(
     onLaunch: (String) -> Unit,
     onAddFavorite: (String) -> Unit,
     onRemoveFavorite: (String) -> Unit,
+    onAppInfo: (String) -> Unit,
+    onUninstall: (String) -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
         // 背景のフェード。タッチは下の Home に通さない(閉じる操作は BACK のみ)。
@@ -73,7 +78,7 @@ fun DrawerOverlay(
                 .background(LauncherColors.Background)
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
-            DrawerContent(state, onQueryChange, onSearch, onLaunch, onAddFavorite, onRemoveFavorite)
+            DrawerContent(state, onQueryChange, onSearch, onLaunch, onAddFavorite, onRemoveFavorite, onAppInfo, onUninstall)
         }
     }
 }
@@ -86,11 +91,15 @@ private fun DrawerContent(
     onLaunch: (String) -> Unit,
     onAddFavorite: (String) -> Unit,
     onRemoveFavorite: (String) -> Unit,
+    onAppInfo: (String) -> Unit,
+    onUninstall: (String) -> Unit,
 ) {
     // 入力欄の値は TextFieldState が同期的に持つ(非同期の StateFlow 経由だとカーソルが跳ぶため)。閉じると破棄される。
     val searchState = rememberTextFieldState()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    // 索引をなぞっている間だけ、飛び先の頭文字を画面中央に大きく出す(S1)。
+    var guideLetter by remember { mutableStateOf<Char?>(null) }
     val results = state.searchResults
     val sections = state.sections
 
@@ -101,12 +110,18 @@ private fun DrawerContent(
     }
 
     @Composable
-    fun menuFor(app: AppEntry): List<MenuItem> =
-        if (app.packageName in state.favoritePackages) {
-            listOf(MenuItem(stringResource(R.string.menu_remove_favorite)) { onRemoveFavorite(app.packageName) })
+    fun menuFor(app: AppEntry): List<MenuItem> {
+        val favorite = if (app.packageName in state.favoritePackages) {
+            MenuItem(stringResource(R.string.menu_remove_favorite)) { onRemoveFavorite(app.packageName) }
         } else {
-            listOf(MenuItem(stringResource(R.string.menu_add_favorite)) { onAddFavorite(app.packageName) })
+            MenuItem(stringResource(R.string.menu_add_favorite)) { onAddFavorite(app.packageName) }
         }
+        return listOf(
+            favorite,
+            MenuItem(stringResource(R.string.menu_app_info)) { onAppInfo(app.packageName) },
+            MenuItem(stringResource(R.string.menu_uninstall)) { onUninstall(app.packageName) },
+        )
+    }
 
     Column(
         Modifier
@@ -154,12 +169,31 @@ private fun DrawerContent(
                     present = headerIndex.keys,
                     onSelect = { letter ->
                         val target = resolveHeading(letter, headerIndex.keys)
+                        guideLetter = target
                         headerIndex[target]?.let { index -> scope.launch { listState.scrollToItem(index) } }
                     },
+                    onRelease = { guideLetter = null },
                     modifier = Modifier.align(Alignment.CenterEnd),
                 )
             }
+            guideLetter?.let { IndexGuide(it, Modifier.align(Alignment.Center)) }
         }
+    }
+}
+
+/** 頭出しガイド(S1)。タッチは受けない。 */
+@Composable
+private fun IndexGuide(letter: Char, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(112.dp)
+            .background(LauncherColors.Highlight),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = letter.toString(),
+            style = TextStyle(color = LauncherColors.OnBackground, fontSize = 72.sp, fontWeight = FontWeight.Bold),
+        )
     }
 }
 

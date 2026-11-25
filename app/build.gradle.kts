@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -6,6 +8,13 @@ plugins {
 
 kotlin {
     jvmToolchain(17)
+}
+
+// release の署名: ルートの keystore.properties(Git 管理外)があればそれを使い、なければ debug 署名にする。
+// keystore.properties の形式: storeFile=<keystore へのパス> / storePassword / keyAlias / keyPassword
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
 }
 
 android {
@@ -22,11 +31,24 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        if (keystoreProps.isNotEmpty()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // R8 を有効にする。Android Studio のテンプレートにあった packageScope(androidx / kotlin / kotlinx を
+            // 最適化の対象に広げる指定)は、kotlin.sequences の再パッケージで IllegalAccessError を起こすため外した。
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
     }

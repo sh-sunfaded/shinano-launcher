@@ -1,7 +1,9 @@
 package dev.shinano.launcher.data
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.LauncherApps
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -25,6 +27,7 @@ import kotlinx.coroutines.withContext
  * 列挙結果は不変リストごと atomic に差し替える。
  */
 class AppRepository(context: Context) {
+    private val appContext = context.applicationContext
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val user: UserHandle = Process.myUserHandle()
 
@@ -90,6 +93,36 @@ class AppRepository(context: Context) {
         } catch (e: Exception) {
             Log.w(TAG, "launch failed: $packageName", e)
             requestRefresh()
+            false
+        }
+    }
+
+    /** 長押しメニュー「アプリ情報」(S3): `LauncherApps.startAppDetailsActivity`。失敗したら記録して再列挙する。 */
+    fun openAppInfo(packageName: String): Boolean {
+        return try {
+            val info = launcherApps.getActivityList(packageName, user).firstOrNull()
+                ?: throw IllegalStateException("no launcher activity for $packageName")
+            launcherApps.startAppDetailsActivity(info.componentName, user, null, null)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "app info failed: $packageName", e)
+            requestRefresh()
+            false
+        }
+    }
+
+    /**
+     * 長押しメニュー「削除」(S3): `Intent.ACTION_DELETE`(`package:` URI)。確認はシステムのダイアログ。
+     * `REQUEST_DELETE_PACKAGES` を Manifest で宣言している。削除の反映は LauncherApps のコールバックで行う。
+     */
+    fun requestUninstall(packageName: String): Boolean {
+        return try {
+            appContext.startActivity(
+                Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "uninstall request failed: $packageName", e)
             false
         }
     }
