@@ -1,5 +1,19 @@
 package dev.shinano.launcher.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.Settings
+import android.util.Log
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import dev.shinano.launcher.domain.NotifSnapshot
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -44,7 +58,6 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.shinano.launcher.R
-import dev.shinano.launcher.domain.AppEntry
 import dev.shinano.launcher.domain.FavoritesOps
 import dev.shinano.launcher.ui.theme.LauncherColors
 import kotlinx.coroutines.flow.first
@@ -73,6 +86,9 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     // Home での BACK は何もしない(N5)。何も受けないと Home の Activity が終了して作り直されるため。
     BackHandler(enabled = !state.drawerOpen) { }
 
+    // Home が前面に戻るたびに通知アクセスの有効状態を再評価する(F10)。
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshListenerEnabled() }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -80,18 +96,24 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             // 2. Home 上の任意位置からの左フリック(縦スクロールとは向きで区別される)
             .then(openDrawerOnLeftDrag(viewModel::openDrawer)),
     ) {
-        FavoritesList(
-            favorites = state.favorites,
-            ready = state.ready,
-            drawerOpen = state.drawerOpen,
-            onLaunch = viewModel::launch,
-            onRemove = viewModel::removeFavorite,
-            onCommitOrder = viewModel::setFavoriteOrder,
-            modifier = Modifier
+        Column(
+            Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding(),
-        )
+        ) {
+            // 通知アクセスが有効でない間は常に表示する(F10)。有効になれば消える。
+            if (state.ready && !state.listenerEnabled) NotifAccessBand()
+            FavoritesList(
+                state = state,
+                onLaunch = viewModel::launch,
+                onRemove = viewModel::removeFavorite,
+                onCommitOrder = viewModel::setFavoriteOrder,
+                onToggleExpanded = viewModel::toggleExpanded,
+                onOpenNotification = viewModel::openNotification,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        }
 
         // 1. 右端 24dp からの左スワイプ。ジェスチャーナビの戻ると競合するため除外領域を置く。
         //    除外領域には高さ上限(200dp)があるので、画面中央付近のその範囲に収める。
@@ -119,6 +141,31 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     }
 }
 
+/** 通知アクセスの設定画面への導線(F10)。 */
+@Composable
+private fun NotifAccessBand() {
+    val context = LocalContext.current
+    BasicText(
+        text = stringResource(R.string.notif_enable_band),
+        style = TextStyle(color = LauncherColors.OnBackground, fontSize = 16.sp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(LauncherColors.Highlight)
+            .clickable {
+                try {
+                    context.startActivity(
+                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                } catch (e: ActivityNotFoundException) {
+                    Log.w("HomeScreen", "notification listener settings not found", e)
+                }
+            }
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp)
+            .wrapContentHeight(Alignment.CenterVertically),
+    )
+}
+
 /** 左方向に一定距離ドラッグ、または速い左フリックで [onOpen] を呼ぶ。 */
 @Composable
 private fun openDrawerOnLeftDrag(onOpen: () -> Unit): Modifier {
@@ -138,15 +185,17 @@ private fun openDrawerOnLeftDrag(onOpen: () -> Unit): Modifier {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FavoritesList(
-    favorites: List<AppEntry>,
-    ready: Boolean,
-    drawerOpen: Boolean,
+    state: HomeUiState,
     onLaunch: (String) -> Unit,
     onRemove: (String) -> Unit,
     onCommitOrder: (List<String>) -> Unit,
+    onToggleExpanded: (String) -> Unit,
+    onOpenNotification: (NotifSnapshot) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (!ready) {
+    val favorites = state.favorites
+    val drawerOpen = state.drawerOpen
+    if (!state.ready) {
         Box(modifier)
         return
     }
@@ -222,23 +271,36 @@ private fun FavoritesList(
             } else {
                 Modifier.animateItem()
             }
-            AppRow(
-                app = app,
-                onClick = { if (reorderPkg != null) cancelReorder() else onLaunch(pkg) },
-                modifier = rowModifier,
-                menuItems = listOf(
-                    MenuItem(stringResource(R.string.menu_reorder)) {
-                        cancelReorder()
-                        reorderPkg = pkg
-                    },
-                    MenuItem(stringResource(R.string.menu_remove_favorite)) {
-                        cancelReorder()
-                        onRemove(pkg)
-                    },
-                ),
-                onLongPress = { if (reorderPkg != null) cancelReorder() },
-                highlighted = isDragged,
-            )
+            val notifs = state.notifByPkg[pkg].orEmpty()
+            Column(rowModifier.animateContentSize()) {
+                AppRow(
+                    app = app,
+                    onClick = { if (reorderPkg != null) cancelReorder() else onLaunch(pkg) },
+                    menuItems = listOf(
+                        MenuItem(stringResource(R.string.menu_reorder)) {
+                            cancelReorder()
+                            reorderPkg = pkg
+                        },
+                        MenuItem(stringResource(R.string.menu_remove_favorite)) {
+                            cancelReorder()
+                            onRemove(pkg)
+                        },
+                    ),
+                    onLongPress = { if (reorderPkg != null) cancelReorder() },
+                    highlighted = isDragged,
+                    toggle = RowToggle(
+                        visible = notifs.isNotEmpty(),
+                        expanded = pkg in state.expanded,
+                        onClick = { if (reorderPkg != null) cancelReorder() else onToggleExpanded(pkg) },
+                    ),
+                    badge = state.countByPkg[pkg] ?: 0,
+                )
+                if (pkg in state.expanded) {
+                    notifs.forEach { n ->
+                        NotifCard(n, onClick = { if (reorderPkg != null) cancelReorder() else onOpenNotification(n) })
+                    }
+                }
+            }
         }
     }
 }

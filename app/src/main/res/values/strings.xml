@@ -6,4 +6,6 @@
     <string name="menu_reorder">並べ替え</string>
     <string name="menu_remove_favorite">お気に入りから外す</string>
     <string name="menu_add_favorite">お気に入りに追加</string>
+    <string name="notif_listener_label">Shinano Launcher</string>
+    <string name="notif_enable_band">通知を有効にする</string>
 </resources>

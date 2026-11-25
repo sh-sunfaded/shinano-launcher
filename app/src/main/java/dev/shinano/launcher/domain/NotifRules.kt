@@ -1,0 +1,122 @@
+package dev.shinano.launcher.domain
+
+import android.app.PendingIntent
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/**
+ * 埋め込み通知の 1 件(SPEC 6.6)。replyTarget は M4(インライン返信)で足す。
+ * [contentIntent] は framework の型だが、domain には保持だけで呼び出しはしない(JVM テスト可能)。
+ */
+data class NotifSnapshot(
+    val key: String,
+    val packageName: String,
+    val title: String?,
+    val text: String?,
+    val postedAt: Long,
+    val contentIntent: PendingIntent? = null,
+)
+
+/** StatusBarNotification から必要な値だけを取り出したもの。取り出しは data 層(NotifBridge)の責務。 */
+data class RawNotif(
+    val key: String,
+    val packageName: String,
+    val postedAt: Long,
+    val isGroupSummary: Boolean,
+    val isOngoing: Boolean,
+    val title: String?,
+    val text: String?,
+    val contentIntent: PendingIntent? = null,
+)
+
+/**
+ * 通知の保持状態。
+ * [snapshots]: package → 新しい順の本文付き通知(package あたり最大 3 件、全体で最大 100 件)。
+ * [activeKeys]: package → フィルタ後のアクティブ通知 key の集合。件数バッジはこの大きさで数え、
+ * 本文の保持上限の影響を受けない(6.4)。
+ */
+data class NotifState(
+    val snapshots: Map<String, List<NotifSnapshot>> = emptyMap(),
+    val activeKeys: Map<String, Set<String>> = emptyMap(),
+) {
+    val countByPackage: Map<String, Int> get() = activeKeys.mapValues { it.value.size }
+}
+
+/** 6.4 の取り込み規則。すべて純粋関数。 */
+object NotifRules {
+    const val MAX_PER_PACKAGE = 3
+    const val MAX_TOTAL = 100
+
+    /** 対象外(捨てる)の判定: 自アプリ、グループ要約、継続中(メディア再生・FGS)、タイトルも本文も空。 */
+    fun accepts(raw: RawNotif, ownPackage: String): Boolean =
+        raw.packageName != ownPackage &&
+            !raw.isGroupSummary &&
+            !raw.isOngoing &&
+            !(raw.title.isNullOrBlank() && raw.text.isNullOrBlank())
+
+    /**
+     * 本文の取り方: MessagingStyle(最新メッセージがある)なら「送信者: 本文」、
+     * そうでなければ BIG_TEXT、なければ TEXT。
+     */
+    fun pickText(bigText: String?, text: String?, latestMessage: Pair<String?, String?>?): String? {
+        if (latestMessage != null) {
+            val (sender, body) = latestMessage
+            if (!body.isNullOrBlank()) return if (sender.isNullOrBlank()) body else "$sender: $body"
+        }
+        return bigText?.takeIf { it.isNotBlank() } ?: text
+    }
+
+    /**
+     * 通知の追加・更新。同一 key は置換し、更新後に対象外になったなら取り除く。
+     * 本文は package あたり最新 3 件、全体で 100 件まで(超えたら古いものから捨てる)。
+     */
+    fun post(state: NotifState, raw: RawNotif, ownPackage: String): NotifState {
+        val cleared = remove(state, raw.key, raw.packageName)
+        if (!accepts(raw, ownPackage)) return cleared
+        val snap = NotifSnapshot(raw.key, raw.packageName, raw.title, raw.text, raw.postedAt, raw.contentIntent)
+
+        // 新しい通知を先頭に置いてから投稿時刻の降順に並べる(安定ソートなので同時刻は新着が先)。
+        val ofPackage = (listOf(snap) + cleared.snapshots[raw.packageName].orEmpty())
+            .sortedByDescending { it.postedAt }
+            .take(MAX_PER_PACKAGE)
+        val merged = cleared.snapshots + (raw.packageName to ofPackage)
+
+        val all = merged.values.flatten().sortedByDescending { it.postedAt }
+        val kept = if (all.size > MAX_TOTAL) all.take(MAX_TOTAL) else all
+
+        return NotifState(
+            snapshots = kept.groupBy { it.packageName },
+            activeKeys = cleared.activeKeys + (raw.packageName to (cleared.activeKeys[raw.packageName].orEmpty() + raw.key)),
+        )
+    }
+
+    /** OS 側で通知が消えたとき。本文・件数の両方から取り除く。 */
+    fun remove(state: NotifState, key: String, packageName: String): NotifState {
+        val remaining = state.snapshots[packageName].orEmpty().filterNot { it.key == key }
+        val keys = state.activeKeys[packageName].orEmpty() - key
+        return NotifState(
+            snapshots = if (remaining.isEmpty()) state.snapshots - packageName else state.snapshots + (packageName to remaining),
+            activeKeys = if (keys.isEmpty()) state.activeKeys - packageName else state.activeKeys + (packageName to keys),
+        )
+    }
+
+    /** `getActiveNotifications` からの初期同期。 */
+    fun replaceAll(raws: List<RawNotif>, ownPackage: String): NotifState =
+        raws.sortedBy { it.postedAt }.fold(NotifState()) { s, r -> post(s, r, ownPackage) }
+}
+
+/** 通知カードの時刻表記。当日は `HH:mm`、それ以外は `M/d HH:mm`(24 時間表記)。 */
+object NotifFormat {
+    private val timeOnly = DateTimeFormatter.ofPattern("HH:mm")
+    private val withDate = DateTimeFormatter.ofPattern("M/d HH:mm")
+
+    fun postedAt(postedAt: Long, now: Long, zone: ZoneId): String {
+        val posted = Instant.ofEpochMilli(postedAt).atZone(zone)
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        return if (posted.toLocalDate() == today) timeOnly.format(posted) else withDate.format(posted)
+    }
+
+    /** 件数バッジ: 99 を超えたら `99+`(S4)。 */
+    fun badge(count: Int): String = if (count > 99) "99+" else count.toString()
+}

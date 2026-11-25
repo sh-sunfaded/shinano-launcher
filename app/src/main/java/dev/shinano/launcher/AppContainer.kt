@@ -5,6 +5,7 @@ import android.util.Log
 import dev.shinano.launcher.data.AppIconCache
 import dev.shinano.launcher.data.AppRepository
 import dev.shinano.launcher.data.FavoritesRepository
+import dev.shinano.launcher.data.NotifBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +31,8 @@ object AppContainer {
         private set
     lateinit var favoritesRepository: FavoritesRepository
         private set
+    lateinit var notifBridge: NotifBridge
+        private set
 
     val isInitialized: Boolean get() = initialized
 
@@ -40,6 +43,8 @@ object AppContainer {
         appRepository = AppRepository(context)
         iconCache = AppIconCache(context, appRepository)
         favoritesRepository = FavoritesRepository(context, appScope)
+        notifBridge = NotifBridge(context, appScope)
+        notifBridge.refreshEnabled()
         appRepository.start(appScope)
         pruneUninstalledFavorites()
         initialized = true

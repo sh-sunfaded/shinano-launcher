@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -35,9 +36,16 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.AppEntry
+import dev.shinano.launcher.domain.NotifFormat
 import dev.shinano.launcher.ui.theme.LauncherColors
 
 class MenuItem(val label: String, val onClick: () -> Unit)
+
+/**
+ * 行の左端の開閉ボタン(F8)。[visible] が false の間は幅だけ確保して何も描かない
+ * (通知のない行とある行でアイコンの位置をそろえるため)。
+ */
+class RowToggle(val visible: Boolean, val expanded: Boolean, val onClick: () -> Unit)
 
 /**
  * アイコン + ラベルの 1 行。高さ 56dp(タッチターゲット 48dp 以上)。
@@ -52,6 +60,8 @@ fun AppRow(
     menuItems: List<MenuItem> = emptyList(),
     onLongPress: () -> Unit = {},
     highlighted: Boolean = false,
+    toggle: RowToggle? = null,
+    badge: Int = 0,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Box(modifier) {
@@ -69,6 +79,22 @@ fun AppRow(
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (toggle != null) {
+                Box(
+                    Modifier
+                        .width(48.dp)
+                        .fillMaxHeight()
+                        .then(if (toggle.visible) Modifier.clickable(onClick = toggle.onClick) else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (toggle.visible) {
+                        BasicText(
+                            text = if (toggle.expanded) "\u25BC" else "\u25B6",
+                            style = TextStyle(color = LauncherColors.SubText, fontSize = 14.sp),
+                        )
+                    }
+                }
+            }
             AppIcon(app.packageName)
             Spacer(Modifier.width(16.dp))
             BasicText(
@@ -76,7 +102,15 @@ fun AppRow(
                 style = TextStyle(color = LauncherColors.OnBackground, fontSize = 18.sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
+            if (badge > 0) {
+                Spacer(Modifier.width(8.dp))
+                BasicText(
+                    text = NotifFormat.badge(badge),
+                    style = TextStyle(color = LauncherColors.SubText, fontSize = 14.sp),
+                )
+            }
         }
         if (menuOpen) {
             ContextMenu(items = menuItems, onDismiss = { menuOpen = false })

@@ -1,9 +1,12 @@
 package dev.shinano.launcher.ui
 
+import android.app.PendingIntent
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.AppGrouping
+import dev.shinano.launcher.domain.NotifSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -15,12 +18,15 @@ import kotlinx.coroutines.launch
 class HomeViewModel : ViewModel() {
     private val apps = AppContainer.appRepository
     private val favorites = AppContainer.favoritesRepository
+    private val notifs = AppContainer.notifBridge
 
     private data class DrawerState(val open: Boolean = false, val query: String = "")
 
     private val drawer = MutableStateFlow(DrawerState())
+    private val expanded = MutableStateFlow<Set<String>>(emptySet())
 
-    val uiState: StateFlow<HomeUiState> = combine(apps.apps, apps.ready, favorites.favorites, drawer) { all, ready, favs, d ->
+    // 入力は 4 つ(apps, favorites, notifications, listenerEnabled)+ 画面内状態。段階的に combine する。
+    private val base: StateFlow<HomeUiState> = combine(apps.apps, apps.ready, favorites.favorites, drawer) { all, ready, favs, d ->
         val byPkg = all.associateBy { it.packageName }
         val favEntries = favs.orEmpty().mapNotNull { byPkg[it] }
         val searching = d.query.isNotBlank()
@@ -32,6 +38,16 @@ class HomeViewModel : ViewModel() {
             query = d.query,
             sections = if (searching) emptyMap() else AppGrouping.group(all),
             searchResults = if (searching) AppGrouping.search(all, d.query) else null,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+
+    /** 通知の加工(お気に入りへの絞り込み)は UI が収集している間だけ行う(WhileSubscribed)。 */
+    val uiState: StateFlow<HomeUiState> = combine(base, notifs.state, notifs.listenerEnabled, expanded) { b, n, enabled, exp ->
+        b.copy(
+            listenerEnabled = enabled,
+            notifByPkg = n.snapshots.filterKeys { it in b.favoritePackages },
+            countByPkg = n.countByPackage.filterKeys { it in b.favoritePackages },
+            expanded = exp,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
@@ -64,5 +80,33 @@ class HomeViewModel : ViewModel() {
     /** 並べ替えの確定(ドラッグを離した時点)。 */
     fun setFavoriteOrder(order: List<String>) {
         viewModelScope.launch { favorites.setOrder(order) }
+    }
+
+    /** 開閉ボタン: 埋め込み通知の展開/折りたたみ(F8)。 */
+    fun toggleExpanded(packageName: String) {
+        expanded.update { if (packageName in it) it - packageName else it + packageName }
+    }
+
+    /** 通知本文のタップ: contentIntent を送る。なければ(または送れなければ)当該アプリを起動する(F8)。 */
+    fun openNotification(n: NotifSnapshot) {
+        val intent = n.contentIntent
+        if (intent != null) {
+            try {
+                intent.send()
+                return
+            } catch (e: PendingIntent.CanceledException) {
+                Log.w(TAG, "contentIntent canceled: ${n.packageName}", e)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "contentIntent failed: ${n.packageName}", e)
+            }
+        }
+        apps.launch(n.packageName)
+    }
+
+    /** Home が前面に戻るたびに通知アクセスの有効状態を再評価する(F10)。 */
+    fun refreshListenerEnabled() = notifs.refreshEnabled()
+
+    private companion object {
+        const val TAG = "HomeViewModel"
     }
 }
