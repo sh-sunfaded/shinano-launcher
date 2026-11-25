@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">Shinano Launcher</string>
+    <string name="favorites_empty">右端から全アプリを開き、長押しで追加できます</string>
+    <string name="search_hint">アプリを検索</string>
+    <string name="search_no_result">該当するアプリがありません</string>
+    <string name="menu_reorder">並べ替え</string>
+    <string name="menu_remove_favorite">お気に入りから外す</string>
+    <string name="menu_add_favorite">お気に入りに追加</string>
 </resources>

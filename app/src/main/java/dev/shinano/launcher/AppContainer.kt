@@ -4,9 +4,13 @@ import android.app.Application
 import android.util.Log
 import dev.shinano.launcher.data.AppIconCache
 import dev.shinano.launcher.data.AppRepository
+import dev.shinano.launcher.data.FavoritesRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * 依存の手動組立(SPEC 6.1 / 6.2)。
@@ -24,6 +28,8 @@ object AppContainer {
         private set
     lateinit var iconCache: AppIconCache
         private set
+    lateinit var favoritesRepository: FavoritesRepository
+        private set
 
     val isInitialized: Boolean get() = initialized
 
@@ -33,8 +39,24 @@ object AppContainer {
         val context = app.applicationContext
         appRepository = AppRepository(context)
         iconCache = AppIconCache(context, appRepository)
+        favoritesRepository = FavoritesRepository(context, appScope)
         appRepository.start(appScope)
+        pruneUninstalledFavorites()
         initialized = true
         Log.i(TAG, "initialized")
+    }
+
+    /** 6.6: アンインストール済みの pkg は起動時に除外して保存し直す。 */
+    private fun pruneUninstalledFavorites() {
+        appScope.launch {
+            appRepository.ready.first { it }
+            val favorites = favoritesRepository.favorites.filterNotNull().first()
+            val installed = appRepository.apps.value.mapTo(HashSet()) { it.packageName }
+            // 列挙が空(一時的な失敗など)のときに全件消さないための保険。
+            if (installed.isNotEmpty() && favorites.any { it !in installed }) {
+                favoritesRepository.prune(installed)
+                Log.i(TAG, "pruned uninstalled favorites")
+            }
+        }
     }
 }

@@ -31,6 +31,10 @@ class AppRepository(context: Context) {
     private val _apps = MutableStateFlow<List<AppEntry>>(emptyList())
     val apps: StateFlow<List<AppEntry>> = _apps
 
+    /** 最初の列挙が済んだら true。列挙前の空リストと「アプリが 0 件」を区別するため。 */
+    private val _ready = MutableStateFlow(false)
+    val ready: StateFlow<Boolean> = _ready
+
     private val refreshMutex = Mutex()
 
     // コールバックは連続して来るので、conflated に畳んで 1 本のコルーチンで再列挙する。
@@ -60,6 +64,7 @@ class AppRepository(context: Context) {
         refreshMutex.withLock {
             val list = withContext(Dispatchers.Default) { enumerate() }
             _apps.value = list
+            _ready.value = true
             Log.i(TAG, "enumerated ${list.size} apps")
         }
     }
