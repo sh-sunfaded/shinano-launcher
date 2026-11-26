@@ -87,11 +87,11 @@ class NotifRulesTest {
     }
 
     // --- 保持上限 ---
-    @Test fun perPackage_keepsNewest3_butCountsAll() {
+    @Test fun perPackage_keepsNewest10_butCountsAll() {
         var s = NotifState()
-        for (i in 1..5) s = NotifRules.post(s, raw("k$i", at = i * 100L), own)
-        assertEquals(listOf("k5", "k4", "k3"), s.keys("com.mail"))
-        assertEquals(5, s.countByPackage["com.mail"]) // 件数は本文の上限 3 件の影響を受けない
+        for (i in 1..12) s = NotifRules.post(s, raw("k$i", at = i * 100L), own)
+        assertEquals((12 downTo 3).map { "k$it" }, s.keys("com.mail"))
+        assertEquals(12, s.countByPackage["com.mail"]) // 件数は本文の上限 10 件の影響を受けない
     }
 
     @Test fun total_cappedAt100_dropsOldest() {
@@ -124,10 +124,10 @@ class NotifRulesTest {
 
     @Test fun remove_afterCapDrop_stillCountsRemaining() {
         var s = NotifState()
-        for (i in 1..4) s = NotifRules.post(s, raw("k$i", at = i * 100L), own)
+        for (i in 1..12) s = NotifRules.post(s, raw("k$i", at = i * 100L), own)
         s = NotifRules.remove(s, "k1", "com.mail") // k1 は本文を落とされていたが件数には入っていた
-        assertEquals(3, s.countByPackage["com.mail"])
-        assertEquals(listOf("k4", "k3", "k2"), s.keys("com.mail"))
+        assertEquals(11, s.countByPackage["com.mail"])
+        assertEquals((12 downTo 3).map { "k$it" }, s.keys("com.mail"))
     }
 
     @Test fun replaceAll_filtersAndSorts() {

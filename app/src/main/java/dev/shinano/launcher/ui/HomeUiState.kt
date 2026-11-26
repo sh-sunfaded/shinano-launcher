@@ -54,7 +54,7 @@ data class HomeUiState(
     val searchRows: List<SearchRow> = emptyList(),
     /** 通知アクセスが有効か。無効の間 Home 上部に導線の帯を出す(F10)。 */
     val listenerEnabled: Boolean = false,
-    /** お気に入りアプリの本文付き通知(新しい順、最大 3 件)。お気に入りでないアプリは含めない(NT4)。 */
+    /** お気に入りアプリの本文付き通知(新しい順、最大 10 件)。お気に入りでないアプリは含めない(NT4)。 */
     val notifByPkg: Map<String, List<NotifSnapshot>> = emptyMap(),
     /** 返信の送信状態(通知の key → 送信済み/失敗)。表示に使うときは [ReplyStatus.effective] を通す。 */
     val replyStatus: Map<String, ReplyStatus> = emptyMap(),

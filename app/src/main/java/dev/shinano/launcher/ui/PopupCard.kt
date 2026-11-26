@@ -590,5 +590,5 @@ private val BUTTON_FILL = Color(0xFF16275A)
 private val BUTTON_TEXT = Color(0xFF8DB3FF)
 private val REPLY_BORDER = Color(0xFF6C9BFF)
 
-/** NT6: カードに出す通知の件数の上限(待。暫定は 10 件)。取り込みの保持(package あたり最新 3 件。v0.3)が、実際には先に効く。 */
+/** NT6: カードに出す通知の件数の上限(待。暫定は 10 件)。取り込みの保持(package あたり最新 10 件)と同じ。 */
 private const val CARD_CAP = 10

@@ -51,7 +51,7 @@ data class RawNotif(
 
 /**
  * 通知の保持状態。
- * [snapshots]: package → 新しい順の本文付き通知(package あたり最大 3 件、全体で最大 100 件)。
+ * [snapshots]: package → 新しい順の本文付き通知(package あたり最大 10 件、全体で最大 100 件)。
  * [activeKeys]: package → フィルタ後のアクティブ通知 key の集合。件数バッジはこの大きさで数え、
  * 本文の保持上限の影響を受けない(6.4)。
  */
@@ -64,7 +64,8 @@ data class NotifState(
 
 /** 6.4 の取り込み規則。すべて純粋関数。 */
 object NotifRules {
-    const val MAX_PER_PACKAGE = 3
+    /** 本文を持つ通知の保持上限(package あたり)。カードに出す件数の上限(NT6。10 件)と同じ。v0.3 の 3 件から、本人の指示(M15 の後)で上げた。 */
+    const val MAX_PER_PACKAGE = 10
     const val MAX_TOTAL = 100
 
     /** 対象外(捨てる)の判定: 自アプリ、グループ要約、継続中(メディア再生・FGS)、タイトルも本文も空。 */
@@ -88,7 +89,7 @@ object NotifRules {
 
     /**
      * 通知の追加・更新。同一 key は置換し、更新後に対象外になったなら取り除く。
-     * 本文は package あたり最新 3 件、全体で 100 件まで(超えたら古いものから捨てる)。
+     * 本文は package あたり最新 10 件、全体で 100 件まで(超えたら古いものから捨てる)。
      */
     fun post(state: NotifState, raw: RawNotif, ownPackage: String): NotifState {
         val cleared = remove(state, raw.key, raw.packageName)
