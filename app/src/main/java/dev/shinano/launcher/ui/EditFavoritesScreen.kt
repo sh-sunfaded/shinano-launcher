@@ -112,7 +112,7 @@ fun EditFavoritesScreen(
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = SCRIM_ALPHA * progress() }
+                .graphicsLayer { alpha = EDIT_SCRIM_ALPHA * progress() }
                 .background(Color.Black)
                 .pointerInput(Unit) { detectTapGestures { } },
         )
@@ -223,7 +223,7 @@ fun EditFavoritesScreen(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     Box(Modifier.fillMaxWidth().height(38.4.dp).padding(start = 8.dp), contentAlignment = Alignment.CenterStart) {
         BasicText(
             text = text,
@@ -239,7 +239,7 @@ private fun SelectedRow(app: AppEntry, onToggle: () -> Unit, dragModifier: Modif
     Row(
         modifier
             .fillMaxWidth()
-            .height(ROW_HEIGHT)
+            .height(EDIT_ROW_HEIGHT)
             .clickable(interactionSource = noIndication, indication = null, onClick = onToggle)
             .padding(start = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -256,7 +256,7 @@ private fun SelectedRow(app: AppEntry, onToggle: () -> Unit, dragModifier: Modif
             modifier = Modifier.weight(1f),
         )
         // ドラッグハンドル(48 dp 幅)。触れてすぐドラッグで並べ替える。
-        Box(Modifier.width(48.dp).height(ROW_HEIGHT).then(dragModifier), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(48.dp).height(EDIT_ROW_HEIGHT).then(dragModifier), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(20.dp)) {
                 for (i in 0..2) {
                     val y = size.height * (0.25f + 0.25f * i)
@@ -269,12 +269,12 @@ private fun SelectedRow(app: AppEntry, onToggle: () -> Unit, dragModifier: Modif
 
 /** `Suggestions` の行: 空のチェックボックス + アイコン + 名前と副題(`Often used` / `Rarely used`)。 */
 @Composable
-private fun SuggestionRow(app: AppEntry, subtitle: String, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SuggestionRow(app: AppEntry, subtitle: String, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val noIndication = remember { MutableInteractionSource() }
     Row(
         modifier
             .fillMaxWidth()
-            .height(ROW_HEIGHT)
+            .height(EDIT_ROW_HEIGHT)
             .clickable(interactionSource = noIndication, indication = null, onClick = onToggle)
             .padding(start = 4.dp, end = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -301,7 +301,7 @@ private fun SuggestionRow(app: AppEntry, subtitle: String, onToggle: () -> Unit,
 
 /** チェックボックス(約 20 dp)。 */
 @Composable
-private fun Checkbox(checked: Boolean) {
+internal fun Checkbox(checked: Boolean) {
     Canvas(Modifier.size(20.dp)) {
         val w = size.width
         val corner = CornerRadius(w * 0.2f)
@@ -318,7 +318,7 @@ private fun Checkbox(checked: Boolean) {
 }
 
 @Composable
-private fun DoneButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun DoneButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val noIndication = remember { MutableInteractionSource() }
     Row(
         modifier
@@ -344,7 +344,7 @@ private fun DoneButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-private val ROW_HEIGHT = 56.dp
-private const val SCRIM_ALPHA = 0.6f
-private val CHECK_FILL = Color(0xFFA9B6FF)
-private val CHECK_INK = Color(0xFF232840)
+internal val EDIT_ROW_HEIGHT = 56.dp
+internal const val EDIT_SCRIM_ALPHA = 0.6f
+internal val CHECK_FILL = Color(0xFFA9B6FF)
+internal val CHECK_INK = Color(0xFF232840)

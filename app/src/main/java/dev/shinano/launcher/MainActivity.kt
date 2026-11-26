@@ -1,13 +1,21 @@
 package dev.shinano.launcher
 
+import android.app.Activity
 import android.graphics.Color
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import dev.shinano.launcher.ui.WidgetEvent
+import kotlinx.coroutines.launch
 import dev.shinano.launcher.ui.HomeViewModel
 import dev.shinano.launcher.ui.HomeScreen
 import dev.shinano.launcher.ui.theme.LauncherTheme
@@ -26,6 +34,46 @@ class MainActivity : ComponentActivity() {
                 HomeScreen()
             }
         }
+        // ウィジェットの追加(PU4)で、システムの画面(バインドの確認ダイアログ・ウィジェットの設定画面)を開く。
+        val viewModel = ViewModelProvider(this)[HomeViewModel::class.java]
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.widgetEvents.collect { event ->
+                    when (event) {
+                        is WidgetEvent.RequestBind -> try {
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(event.intent, REQUEST_BIND)
+                        } catch (e: ActivityNotFoundException) {
+                            Log.w(TAG, "widget bind dialog not found", e)
+                            viewModel.onBindResult(false)
+                        }
+                        is WidgetEvent.RequestConfigure -> try {
+                            AppContainer.widgetHost.host.startAppWidgetConfigureActivityForResult(this@MainActivity, event.appWidgetId, 0, REQUEST_CONFIGURE, null)
+                        } catch (e: RuntimeException) {
+                            Log.w(TAG, "widget configure failed", e)
+                            viewModel.onConfigureResult(false)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Deprecated("AppWidgetHost の設定画面の結果は、requestCode で受ける API しかない")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        val viewModel = ViewModelProvider(this)[HomeViewModel::class.java]
+        when (requestCode) {
+            REQUEST_BIND -> viewModel.onBindResult(resultCode == Activity.RESULT_OK)
+            REQUEST_CONFIGURE -> viewModel.onConfigureResult(resultCode == Activity.RESULT_OK)
+        }
+    }
+
+    // PU5: ウィジェットの更新を受けるのは、画面が前面の間だけ。
+    override fun onStart() {
+        super.onStart()
+        AppContainer.widgetHost.startListening()
     }
 
     /** 最後に `onResume` したあとに `onStop` したか。別のアプリが前面にいた(ホームが画面に見えていなかった)ことを表す。 */
@@ -34,6 +82,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         stoppedSinceResume = true
+        AppContainer.widgetHost.stopListening()
     }
 
     override fun onResume() {
@@ -54,5 +103,11 @@ class MainActivity : ComponentActivity() {
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             ViewModelProvider(this)[HomeViewModel::class.java].onHomeKey(wasForeground)
         }
+    }
+
+    private companion object {
+        const val TAG = "MainActivity"
+        const val REQUEST_BIND = 0x5301
+        const val REQUEST_CONFIGURE = 0x5302
     }
 }

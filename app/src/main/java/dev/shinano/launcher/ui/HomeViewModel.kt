@@ -11,6 +11,14 @@ import dev.shinano.launcher.domain.AppGrouping
 import dev.shinano.launcher.domain.EditFavorites
 import dev.shinano.launcher.data.ShortcutEntry
 import dev.shinano.launcher.domain.PopupTarget
+import dev.shinano.launcher.domain.PopupConfig
+import dev.shinano.launcher.domain.PopupConfigs
+import dev.shinano.launcher.data.WidgetApp
+import dev.shinano.launcher.data.WidgetProvider
+import android.content.ComponentName
+import android.content.Intent
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import dev.shinano.launcher.domain.SheetTarget
 import dev.shinano.launcher.domain.IndexSymbol
 import dev.shinano.launcher.domain.NavState
@@ -30,6 +38,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** ウィジェットの追加の途中で、Activity に頼むこと(PU4)。 */
+sealed interface WidgetEvent {
+    class RequestBind(val intent: Intent) : WidgetEvent
+    class RequestConfigure(val appWidgetId: Int) : WidgetEvent
+}
+
 class HomeViewModel : ViewModel() {
     private val apps = AppContainer.appRepository
     private val favorites = AppContainer.favoritesRepository
@@ -38,10 +52,23 @@ class HomeViewModel : ViewModel() {
     private val usage = AppContainer.usageRepository
     private val hiddenApps = AppContainer.hiddenAppsRepository
     private val shortcutRepo = AppContainer.shortcutRepository
+    private val popupConfigs = AppContainer.popupConfigRepository
+    private val widgetHost = AppContainer.widgetHost
 
     private val nav = MutableStateFlow(NavState())
     private val query = MutableStateFlow("")
     private val popupShortcuts = MutableStateFlow<List<ShortcutEntry>>(emptyList())
+    private val editSubtitle = MutableStateFlow<String?>(null)
+    private val widgetApps = MutableStateFlow<List<WidgetApp>>(emptyList())
+
+    /** ウィジェットを追加している途中の状態(バインド・設定画面の結果を待つ間)。 */
+    private data class PendingWidget(val host: String, val id: Int, val provider: ComponentName)
+    private var pendingWidget: PendingWidget? = null
+
+    private val _widgetEvents = MutableSharedFlow<WidgetEvent>(extraBufferCapacity = 4)
+
+    /** Activity が受けて、システムの画面を開く(バインドの確認ダイアログ・ウィジェットの設定画面)。 */
+    val widgetEvents: SharedFlow<WidgetEvent> = _widgetEvents
     private val replyStatus = MutableStateFlow<Map<String, ReplyStatus>>(emptyMap())
 
     /**
@@ -77,11 +104,19 @@ class HomeViewModel : ViewModel() {
         val usage: UsageSnapshot,
         val hidden: Set<String>,
         val shortcuts: List<ShortcutEntry>,
+        val configs: Map<String, PopupConfig>,
+        val editSubtitle: String?,
+        val widgetApps: List<WidgetApp>,
     )
 
-    private val screen = combine(nav, query, usageSnapshot, hiddenApps.hidden, popupShortcuts) { n, q, u, h, sc -> Screen(n, q, u, h, sc) }
+    private val screenCore = combine(nav, query, usageSnapshot, hiddenApps.hidden, popupShortcuts) { n, q, u, h, sc ->
+        Screen(n, q, u, h, sc, emptyMap(), null, emptyList())
+    }
+    private val screen = combine(screenCore, popupConfigs.configs, editSubtitle, widgetApps) { s, c, sub, w ->
+        s.copy(configs = c, editSubtitle = sub, widgetApps = w)
+    }
 
-    private val base: StateFlow<HomeUiState> = combine(apps.apps, apps.ready, favorites.favorites, screen) { all, ready, favs, (n, q, u, hidden, shortcuts) ->
+    private val base: StateFlow<HomeUiState> = combine(apps.apps, apps.ready, favorites.favorites, screen) { all, ready, favs, (n, q, u, hidden, shortcuts, configs, editSub, widgetList) ->
         val byPkg = all.associateBy { it.packageName }
         val favEntries = favs.orEmpty().mapNotNull { byPkg[it] }
         // 全アプリ一覧・索引は、非表示のアプリを除く(DR4)。検索は、非表示のアプリも含めて、同じ並びで出す(LP6)。
@@ -93,6 +128,14 @@ class HomeViewModel : ViewModel() {
             nav = n,
             sections = sections,
             popupShortcuts = if (n.popup != null) shortcuts else emptyList(),
+            popupConfigs = configs,
+            editPopup = if (n.overlay == Overlay.EditPopup || n.overlay == Overlay.SelectWidget) {
+                n.editPopupHost?.let { host -> PopupConfigs.buildEdit(host, all, configs[host] ?: PopupConfig(), hidden, u.home) }
+            } else {
+                null
+            },
+            editPopupShortcutsSubtitle = editSub,
+            widgetApps = if (n.overlay == Overlay.SelectWidget) widgetList else emptyList(),
             allApps = all,
             hidden = hidden,
             editFavorites = if (n.overlay == Overlay.EditFavorites) EditFavorites.build(all, favs.orEmpty(), hidden, u.home) else null,
@@ -127,7 +170,8 @@ class HomeViewModel : ViewModel() {
         if (after == before) return
         val opening = before.overlay == Overlay.None && after.overlay != Overlay.None ||
             before.overlay != Overlay.Search && after.overlay == Overlay.Search ||
-            before.overlay != Overlay.EditFavorites && after.overlay == Overlay.EditFavorites
+            before.overlay != Overlay.EditFavorites && after.overlay == Overlay.EditFavorites ||
+            before.overlay != Overlay.EditPopup && after.overlay == Overlay.EditPopup
         if (opening) usageSnapshot.value = takeUsageSnapshot()
         if (after.overlay != Overlay.Search) query.value = ""
         nav.value = after
@@ -204,6 +248,89 @@ class HomeViewModel : ViewModel() {
 
     /** `Edit favorites` の `Done`、または BACK。 */
     fun closeEditFavorites() = applyNav { if (it.overlay == Overlay.EditFavorites) it.closeAll() else it }
+
+    // ---- `Edit <App> pop-up`(PU3)・`Select a widget`(PU4)・ウィジェットの追加(PU4・PU5) ----
+
+    /** シートの `Edit <App> pop-up`: 編集画面を開く(シートは閉じる)。副題用に、そのアプリのショートカットの名前を読み込む。 */
+    fun openEditPopup(host: String) {
+        applyNav { it.openEditPopup(host) }
+        editSubtitle.value = null
+        viewModelScope.launch {
+            val labels = shortcutRepo.shortcuts(host).map { it.label }
+            if (nav.value.editPopupHost == host) editSubtitle.value = PopupConfigs.shortcutsSubtitle(labels)
+        }
+    }
+
+    fun closeEditPopup() = applyNav { if (it.overlay == Overlay.EditPopup || it.overlay == Overlay.SelectWidget) it.closeAll() else it }
+
+    private fun updateConfig(host: String, transform: (PopupConfig) -> PopupConfig) {
+        viewModelScope.launch { popupConfigs.update(host, transform) }
+    }
+
+    /** `<App> shortcuts` のチェック(PU3): ショートカットを出す/出さない。 */
+    fun toggleShortcuts(host: String) = updateConfig(host, PopupConfigs::toggleShortcuts)
+
+    fun addPopupApp(host: String, pkg: String) = updateConfig(host) { PopupConfigs.addApp(host, it, pkg) }
+
+    fun removePopupApp(host: String, pkg: String) = updateConfig(host) { PopupConfigs.removeApp(it, pkg) }
+
+    /** `Add widget`(PU3): `Select a widget` を開き、ウィジェットを持つアプリを集める。 */
+    fun openSelectWidget() {
+        applyNav { it.openSelectWidget() }
+        if (nav.value.overlay != Overlay.SelectWidget) return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            val labels = uiState.value.allApps.associate { it.packageName to it.label }
+            widgetApps.value = widgetHost.providersByApp().sortedBy { (labels[it.packageName] ?: it.packageName).lowercase() }
+        }
+    }
+
+    /** `Select a widget` でウィジェットを選んだ(PU4): ID を取り、バインドする。許可がなければ、確認ダイアログを Activity に頼む。 */
+    fun addWidget(provider: WidgetProvider) {
+        val host = nav.value.editPopupHost ?: return
+        val id = widgetHost.allocate()
+        pendingWidget = PendingWidget(host, id, provider.component)
+        if (widgetHost.bindIfAllowed(id, provider.component)) {
+            afterBind()
+        } else {
+            _widgetEvents.tryEmit(WidgetEvent.RequestBind(widgetHost.bindIntent(id, provider.component)))
+        }
+    }
+
+    /** バインドの確認ダイアログの結果。 */
+    fun onBindResult(ok: Boolean) {
+        if (ok) afterBind() else cancelPending()
+    }
+
+    private fun afterBind() {
+        val p = pendingWidget ?: return
+        if (widgetHost.needsConfigure(p.id)) _widgetEvents.tryEmit(WidgetEvent.RequestConfigure(p.id)) else commitPending()
+    }
+
+    /** ウィジェットの設定画面の結果。 */
+    fun onConfigureResult(ok: Boolean) {
+        if (ok) commitPending() else cancelPending()
+    }
+
+    private fun commitPending() {
+        val p = pendingWidget ?: return
+        pendingWidget = null
+        updateConfig(p.host) { PopupConfigs.addWidget(it, p.id) }
+        // 追加したら、`Edit <App> pop-up` に戻る。
+        applyNav { if (it.overlay == Overlay.SelectWidget) it.back() else it }
+    }
+
+    /** 途中でやめた・失敗した: ID を返す(PU5)。 */
+    private fun cancelPending() {
+        val p = pendingWidget ?: return
+        pendingWidget = null
+        widgetHost.delete(p.id)
+    }
+
+    /** `Edit <App> pop-up` で、置いたウィジェットを外す: 設定から外し、ID を返す(PU5)。 */
+    fun removeWidget(host: String, id: Int) {
+        updateConfig(host) { PopupConfigs.removeWidget(it, id) }
+        widgetHost.delete(id)
+    }
 
     /** `Hide from app list`(LP6)。シートを閉じる。戻す操作は、設定の `Hide Apps`(M13)。 */
     fun hideApp(packageName: String) {

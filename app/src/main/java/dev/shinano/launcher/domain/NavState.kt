@@ -1,7 +1,7 @@
 package dev.shinano.launcher.domain
 
 /** 画面の重なり(SPEC-v0.2 6.3 の `overlay`)。M9 では `EditFavorites` まで。ポップアップは M10 で足す。長押しシートは [NavState.sheet]。 */
-enum class Overlay { None, AllApps, Search, EditFavorites }
+enum class Overlay { None, AllApps, Search, EditFavorites, EditPopup, SelectWidget }
 
 /**
  * 開いているポップアップカード(SPEC-v0.2 PU1)。[anchorCenter] は押した行の縦の中央の y(dp)。
@@ -35,12 +35,18 @@ data class NavState(
     val index: IndexPhase = IndexPhase.Idle,
     val sheet: SheetTarget? = null,
     val popup: PopupTarget? = null,
+    /** `Edit <App> pop-up`(PU3)・`Select a widget`(PU4)の対象のアプリ。 */
+    val editPopupHost: String? = null,
 ) {
+    /** 全画面の専用画面(索引は自前、シート・ポップアップ・ホームの索引は出ない)。 */
+    private val inFullScreenEditor: Boolean
+        get() = overlay == Overlay.EditFavorites || overlay == Overlay.EditPopup || overlay == Overlay.SelectWidget
+
     val touching: IndexSymbol? get() = (index as? IndexPhase.Touching)?.symbol
 
     /** 索引に触れた(IX6)。`☆` 以外なら、ホームでも全アプリ一覧に切り替わる。検索画面では索引は出ない(何もしない)。 */
     fun indexDown(symbol: IndexSymbol): NavState =
-        if (overlay == Overlay.Search || overlay == Overlay.EditFavorites || sheet != null || popup != null) this else if (symbol.kind == IndexSymbol.Kind.HOME) copy(index = IndexPhase.Touching(symbol))
+        if (overlay == Overlay.Search || inFullScreenEditor || sheet != null || popup != null) this else if (symbol.kind == IndexSymbol.Kind.HOME) copy(index = IndexPhase.Touching(symbol))
         else NavState(Overlay.AllApps, IndexPhase.Touching(symbol))
 
     /** 触れたままなぞった。 */
@@ -63,13 +69,15 @@ data class NavState(
         // 返信に絞っているときは、まず通知の一覧に戻る(NT9 の BACK の 2 段目。1 段目のキーボードはシステムが閉じる)。
         popup?.replyKey != null -> copy(popup = popup.copy(replyKey = null))
         popup != null -> copy(popup = null)
+        // `Select a widget` から BACK で、`Edit <App> pop-up` に戻る。
+        overlay == Overlay.SelectWidget -> copy(overlay = Overlay.EditPopup)
         overlay != Overlay.None -> NavState()
         else -> this
     }
 
     /** 行の長押しで、シートを開く(LP1)。触れている索引・検索画面・編集画面の上では開かない。 */
     fun openSheet(target: SheetTarget): NavState =
-        if (overlay == Overlay.Search || overlay == Overlay.EditFavorites || popup != null || index is IndexPhase.Touching) this else copy(sheet = target)
+        if (overlay == Overlay.Search || inFullScreenEditor || popup != null || index is IndexPhase.Touching) this else copy(sheet = target)
 
     fun closeSheet(): NavState = copy(sheet = null)
 
@@ -84,6 +92,12 @@ data class NavState(
 
     /** `Edit favorites` 画面(LP5)を開く。シートも下の一覧も閉じる。 */
     fun openEditFavorites(): NavState = NavState(Overlay.EditFavorites)
+
+    /** `Edit <App> pop-up` 画面(PU3)を開く。シートも下の一覧も閉じる。 */
+    fun openEditPopup(host: String): NavState = NavState(Overlay.EditPopup, editPopupHost = host)
+
+    /** `Add widget` で `Select a widget` 画面(PU4)へ。`Edit <App> pop-up` の上でだけ。 */
+    fun openSelectWidget(): NavState = if (overlay == Overlay.EditPopup) copy(overlay = Overlay.SelectWidget) else this
 
     /** ホームボタン、アプリの起動など、すべて閉じてホームに戻す。 */
     fun closeAll(): NavState = NavState()

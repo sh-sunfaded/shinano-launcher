@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.R
 import dev.shinano.launcher.data.ShortcutEntry
 import dev.shinano.launcher.domain.AppEntry
@@ -94,6 +95,7 @@ import kotlin.math.roundToInt
 class PopupActions(
     val onClose: () -> Unit,
     val onLaunchApp: () -> Unit,
+    val onLaunchOtherApp: (String) -> Unit,
     val onShortcut: (ShortcutEntry) -> Unit,
     val onOpenNotification: (NotifSnapshot) -> Unit,
     val onDismiss: (NotifSnapshot) -> Unit,
@@ -111,7 +113,7 @@ class PopupActions(
  *   上端は y=302 dp、下端は画面の下端から 40 dp より外に出ない)。高さは**中身を測って**決め、上限 500 dp(超えたらカード内でスクロール)。
  * - **ホームの行は暗くせず、そのまま見せる**。開くアニメは約 230 ms。BACK、またはカードの外側のタップで閉じる。**下スワイプでは閉じない**。
  * - 中身(上から): 見出し(48 dp。`↗ アプリ名`。タップでそのアプリを起動。通知があるとき右端に `すべて消去`)→ **通知**(新しい順。NT6)
- *   → ショートカット(PU2)。
+ *   → ショートカット(PU2。`Edit <App> pop-up` で出さないにもできる)→ 足した**ほかのアプリ**(PU3)→ **ウィジェット**(PU4)。
  * - 通知: 左右どちらかにスワイプして消す(NT7)。本文のタップは `contentIntent`(NT10。カードは閉じない)。
  * - **返信**(NT9): 通知が 1 件のときは、カードの下端に入力欄が最初から出る。複数のときは `Reply` ボタンで、その 1 件に絞って入力欄を出す
  *   (キーボードが出て、カードはキーボードの上 16 dp に収まるよう上へ移る)。
@@ -122,6 +124,8 @@ fun PopupCard(
     target: PopupTarget,
     notifs: List<NotifSnapshot>,
     shortcuts: List<ShortcutEntry>,
+    otherApps: List<AppEntry>,
+    widgetIds: List<Int>,
     replyStatus: Map<String, ReplyStatus>,
     draftFor: (String) -> TextFieldState,
     progress: () -> Float,
@@ -196,7 +200,12 @@ fun PopupCard(
                         actions = actions,
                     )
                 }
-                if (replying == null) shortcuts.forEach { s -> ShortcutRow(s, onClick = { actions.onShortcut(s) }) }
+                if (replying == null) {
+                    shortcuts.forEach { s -> ShortcutRow(s, onClick = { actions.onShortcut(s) }) }
+                    // PU2: ポップアップに足した「ほかのアプリ」→ ウィジェット(PU4)。
+                    otherApps.forEach { a -> OtherAppRow(a, onClick = { actions.onLaunchOtherApp(a.packageName) }) }
+                    widgetIds.forEach { id -> WidgetItem(id) }
+                }
             }
             if (replyTargetNotif != null) {
                 ReplyBar(
@@ -522,6 +531,58 @@ private fun ShortcutRow(entry: ShortcutEntry, onClick: () -> Unit) {
         )
     }
 }
+
+/** ポップアップに足した「ほかのアプリ」の行(PU3): ショートカットと同じ寸法で、アプリのアイコン + 名前。タップでそのアプリを起動する。 */
+@Composable
+private fun OtherAppRow(app: AppEntry, onClick: () -> Unit) {
+    val noIndication = remember { MutableInteractionSource() }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(PopupPlacement.SHORTCUT_PITCH.dp)
+            .clickable(interactionSource = noIndication, indication = null, onClick = onClick)
+            .padding(start = 16.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(app.packageName, 38.dp)
+        Spacer(Modifier.width(24.dp))
+        BasicText(
+            text = app.label,
+            style = TextStyle(color = HomeColors.Text, fontSize = 16.sp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * ポップアップに置いたウィジェット(PU4)。`AppWidgetHostView` をカードの幅(左右 16 dp の余白で 320 dp)に置く。高さは提供元の
+ * 最小の高さ(80〜280 dp の範囲)。提供元が無くなっていたら何も出さない(ID の掃除は起動時と `Edit <App> pop-up`。PU5)。
+ */
+@Composable
+private fun WidgetItem(id: Int) {
+    val context = LocalContext.current
+    val widgetHost = AppContainer.widgetHost
+    val info = remember(id) { widgetHost.info(id) } ?: return
+    val density = LocalDensity.current.density
+    val heightDp = (info.minHeight / density).coerceIn(WIDGET_MIN_HEIGHT, WIDGET_MAX_HEIGHT)
+    val widthDp = PopupPlacement.WIDTH - 32f
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = {
+            widgetHost.createView(id)?.also { it.updateAppWidgetSize(android.os.Bundle(), widthDp.toInt(), heightDp.toInt(), widthDp.toInt(), heightDp.toInt()) }
+                ?: android.view.View(context)
+        },
+        modifier = Modifier
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .height(heightDp.dp)
+            .clip(RoundedCornerShape(20.dp)),
+    )
+}
+
+private const val WIDGET_MIN_HEIGHT = 80f
+private const val WIDGET_MAX_HEIGHT = 280f
 
 private val CARD_FILL = Color(0xFF0A122A)
 private val DISMISS_FILL = Color(0xFF3D7BFF)

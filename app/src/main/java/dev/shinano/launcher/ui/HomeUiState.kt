@@ -1,6 +1,9 @@
 package dev.shinano.launcher.ui
 
 import dev.shinano.launcher.data.ShortcutEntry
+import dev.shinano.launcher.data.WidgetApp
+import dev.shinano.launcher.domain.EditPopupModel
+import dev.shinano.launcher.domain.PopupConfig
 import dev.shinano.launcher.domain.AppEntry
 import dev.shinano.launcher.domain.EditFavoritesModel
 import dev.shinano.launcher.domain.GroupedApps
@@ -23,6 +26,14 @@ data class HomeUiState(
     val sections: GroupedApps = emptyMap(),
     /** 開いているポップアップカードのショートカット(PU2)。既定のホームでないとき、読み込み中は空。 */
     val popupShortcuts: List<ShortcutEntry> = emptyList(),
+    /** アプリごとのポップアップの設定(PU3〜PU5)。ない(既定)アプリは含まれない。 */
+    val popupConfigs: Map<String, PopupConfig> = emptyMap(),
+    /** `Edit <App> pop-up` 画面の中身(その画面が開いているときだけ非 null。PU3)。 */
+    val editPopup: EditPopupModel? = null,
+    /** `Edit <App> pop-up` の `<App> shortcuts` 行の副題(`Search, Popular, Inbox +1`)。取得できなければ null。 */
+    val editPopupShortcutsSubtitle: String? = null,
+    /** `Select a widget` の一覧(その画面が開いているときだけ。PU4)。アプリ名の順。 */
+    val widgetApps: List<WidgetApp> = emptyList(),
     /** 端末の全アプリ(非表示を含む。長押しシートの対象を引くために使う)。 */
     val allApps: List<AppEntry> = emptyList(),
     /** 非表示にしたアプリ(全アプリ一覧・提案・編集画面の候補から外す。検索には出す。SPEC-v0.2 DR4)。 */

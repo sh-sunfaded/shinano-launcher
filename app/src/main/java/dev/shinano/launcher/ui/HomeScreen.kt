@@ -77,6 +77,9 @@ import dev.shinano.launcher.domain.FavoritesOps
 import dev.shinano.launcher.domain.EditFavoritesModel
 import dev.shinano.launcher.domain.IndexLayout
 import dev.shinano.launcher.domain.PopupTarget
+import dev.shinano.launcher.domain.PopupConfig
+import dev.shinano.launcher.domain.EditPopupModel
+import dev.shinano.launcher.data.WidgetApp
 import dev.shinano.launcher.domain.SheetTarget
 import dev.shinano.launcher.data.StatusBarController
 import dev.shinano.launcher.domain.Overlay
@@ -151,6 +154,36 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     var lastEdit by remember { mutableStateOf<EditFavoritesModel?>(null) }
     if (state.editFavorites != null) lastEdit = state.editFavorites
 
+    // `Edit <App> pop-up`(PU3)・`Select a widget`(PU4): 約 220 ms のフェード(観察値はなく暫定)。`Select a widget` は `Edit <App> pop-up` の上に重なる。
+    val editPopupOpen = state.nav.overlay == Overlay.EditPopup || state.nav.overlay == Overlay.SelectWidget
+    val editPopupProgress = remember { Animatable(0f) }
+    LaunchedEffect(editPopupOpen) {
+        if (editPopupOpen) {
+            withFrameNanos { }
+            withFrameNanos { }
+            editPopupProgress.animateTo(1f, tween(durationMillis = 220))
+        } else {
+            editPopupProgress.animateTo(0f, tween(durationMillis = 220))
+        }
+    }
+    val editPopupMounted by remember { derivedStateOf { editPopupProgress.value > 0f } }
+    var lastEditPopup by remember { mutableStateOf<EditPopupModel?>(null) }
+    if (state.editPopup != null) lastEditPopup = state.editPopup
+
+    val widgetOpen = state.nav.overlay == Overlay.SelectWidget
+    val widgetProgress = remember { Animatable(0f) }
+    LaunchedEffect(widgetOpen) {
+        if (widgetOpen) {
+            withFrameNanos { }
+            widgetProgress.animateTo(1f, tween(durationMillis = 220))
+        } else {
+            widgetProgress.animateTo(0f, tween(durationMillis = 220))
+        }
+    }
+    val widgetMounted by remember { derivedStateOf { widgetProgress.value > 0f } }
+    var lastWidgetApps by remember { mutableStateOf<List<WidgetApp>>(emptyList()) }
+    if (state.widgetApps.isNotEmpty()) lastWidgetApps = state.widgetApps
+
     // ポップアップカード(PU1): 開くのは約 230 ms(SPEC-v0.2 PU1 の「約 210〜250 ms」の中間)。閉じるのも同じ。
     val popupTarget = state.nav.popup
     val popupProgress = remember { Animatable(0f) }
@@ -203,6 +236,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         PopupActions(
             onClose = viewModel::closePopup,
             onLaunchApp = { viewModel.uiState.value.nav.popup?.let { viewModel.launch(it.packageName) } },
+            onLaunchOtherApp = viewModel::launch,
             onShortcut = viewModel::startShortcut,
             onOpenNotification = viewModel::openNotification,
             onDismiss = viewModel::dismissNotification,
@@ -238,7 +272,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 // ModulateAlpha: 全面の透明度の変化で、オフスクリーンのバッファ(画面 1 枚ぶんの GPU メモリ)を作らない。
                 .graphicsLayer {
                     // 検索画面が開くとき、ホームの内容は薄くなりながら少し上へずれる(SR1)。
-                    alpha = (1f - progress.value) * (1f - searchProgress.value) * (1f - editProgress.value)
+                    alpha = (1f - progress.value) * (1f - searchProgress.value) * (1f - editProgress.value) * (1f - editPopupProgress.value)
                     translationY = -SEARCH_SHIFT.toPx() * searchProgress.value
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 }
@@ -296,9 +330,36 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             }
         }
 
+        // `Edit <App> pop-up`(PU3)と、その上の `Select a widget`(PU4)。
+        if (editPopupOpen || editPopupMounted) {
+            (state.editPopup ?: lastEditPopup)?.let { model ->
+                val host = model.host.packageName
+                EditPopupScreen(
+                    model = model,
+                    shortcutsSubtitle = state.editPopupShortcutsSubtitle,
+                    // `Select a widget` が重なる間は、下の画面を消す(透けて二重に見えないように)。
+                    progress = { editPopupProgress.value * (1f - widgetProgress.value) },
+                    onToggleShortcuts = { viewModel.toggleShortcuts(host) },
+                    onAddApp = { viewModel.addPopupApp(host, it) },
+                    onRemoveApp = { viewModel.removePopupApp(host, it) },
+                    onAddWidget = viewModel::openSelectWidget,
+                    onRemoveWidget = { viewModel.removeWidget(host, it) },
+                    onDone = viewModel::closeEditPopup,
+                )
+            }
+        }
+        if (widgetOpen || widgetMounted) {
+            SelectWidgetScreen(
+                apps = state.widgetApps.ifEmpty { lastWidgetApps },
+                appsByPackage = remember(state.allApps) { state.allApps.associateBy { it.packageName } },
+                progress = { widgetProgress.value },
+                onSelect = viewModel::addWidget,
+            )
+        }
+
         // 右端の索引(IX1)。ホームにも全アプリ一覧にも同じ部品を出し、触れると一覧に切り替わる(IX6)。
         // 検索画面・`Edit favorites`(自前の索引を持つ)・長押しシートが出ている間は出さない(LP1)。
-        if (!searchOpen && !searchMounted && !editOpen && !editMounted && sheetTarget == null && !sheetMounted && popupTarget == null && !popupMounted) {
+        if (!searchOpen && !searchMounted && !editOpen && !editMounted && !editPopupOpen && !editPopupMounted && sheetTarget == null && !sheetMounted && popupTarget == null && !popupMounted) {
             val symbols = remember(state.sections.keys) { IndexLayout.symbols(state.sections.keys) }
             IndexWave(
                 symbols = symbols,
@@ -314,11 +375,15 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             val t = popupTarget ?: lastPopup
             val app = t?.let { target -> state.allApps.firstOrNull { it.packageName == target.packageName } }
             if (t != null && app != null) {
+                val cfg = state.popupConfigs[app.packageName] ?: PopupConfig()
+                val byPkg = remember(state.allApps) { state.allApps.associateBy { it.packageName } }
                 PopupCard(
                     app = app,
                     target = t,
                     notifs = state.notifByPkg[app.packageName].orEmpty(),
-                    shortcuts = state.popupShortcuts,
+                    shortcuts = if (cfg.shortcutsHidden) emptyList() else state.popupShortcuts,
+                    otherApps = cfg.apps.mapNotNull { byPkg[it] },
+                    widgetIds = cfg.widgets,
                     replyStatus = state.replyStatus,
                     draftFor = viewModel::draftFor,
                     progress = { popupProgress.value },
@@ -340,6 +405,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                     onClose = viewModel::closeSheet,
                     onFavorite = { viewModel.addFavoriteAndClose(app.packageName) },
                     onEditFavorites = viewModel::openEditFavorites,
+                    onEditPopup = { viewModel.openEditPopup(app.packageName) },
                     onAppInfo = { viewModel.openAppInfoAndClose(app.packageName) },
                     onUninstall = { viewModel.uninstallAndClose(app.packageName) },
                     onHide = { viewModel.hideApp(app.packageName) },

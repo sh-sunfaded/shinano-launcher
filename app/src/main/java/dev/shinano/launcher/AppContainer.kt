@@ -7,6 +7,9 @@ import dev.shinano.launcher.data.AppRepository
 import dev.shinano.launcher.data.FavoritesRepository
 import dev.shinano.launcher.data.HiddenAppsRepository
 import dev.shinano.launcher.data.NotifBridge
+import dev.shinano.launcher.data.PopupConfigRepository
+import dev.shinano.launcher.data.WidgetHostController
+import dev.shinano.launcher.domain.PopupConfigs
 import dev.shinano.launcher.data.ShortcutRepository
 import dev.shinano.launcher.data.UsageRepository
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +45,10 @@ object AppContainer {
         private set
     lateinit var shortcutRepository: ShortcutRepository
         private set
+    lateinit var popupConfigRepository: PopupConfigRepository
+        private set
+    lateinit var widgetHost: WidgetHostController
+        private set
 
     val isInitialized: Boolean get() = initialized
 
@@ -55,6 +62,8 @@ object AppContainer {
         usageRepository = UsageRepository(context, appScope)
         hiddenAppsRepository = HiddenAppsRepository(context, appScope)
         shortcutRepository = ShortcutRepository(context)
+        popupConfigRepository = PopupConfigRepository(context, appScope)
+        widgetHost = WidgetHostController(context)
         notifBridge = NotifBridge(context, appScope)
         notifBridge.refreshEnabled()
         appRepository.start(appScope)
@@ -78,7 +87,23 @@ object AppContainer {
             if (installed.isNotEmpty()) {
                 usageRepository.prune(installed)
                 hiddenAppsRepository.prune(installed)
+                pruneWidgets(installed)
             }
         }
+    }
+
+    /**
+     * PU5: アンインストールされたアプリのポップアップ設定と、提供元が無くなったウィジェットを捨て、ウィジェットの ID を返す(`deleteAppWidgetId`)。
+     */
+    private suspend fun pruneWidgets(installed: Set<String>) {
+        val toDelete = mutableListOf<Int>()
+        popupConfigRepository.updateAll { configs ->
+            val (afterApps, removedByApps) = PopupConfigs.prune(configs, installed)
+            val (afterWidgets, dead) = PopupConfigs.dropDeadWidgets(afterApps, widgetHost::isAlive)
+            toDelete += removedByApps + dead
+            afterWidgets
+        }
+        toDelete.forEach(widgetHost::delete)
+        if (toDelete.isNotEmpty()) Log.i(TAG, "deleted ${toDelete.size} widget ids")
     }
 }

@@ -184,4 +184,29 @@ class NavStateTest {
     }
 
     @Test fun reply_homeKeyClosesEverything() = assertEquals(NavState(), NavState().openPopup(reddit).startReply("k").homeKey())
+
+    // --- Edit <App> pop-up と Select a widget(PU3・PU4) ---
+    @Test fun editPopup_opensWithItsHost_andBackClosesIt() {
+        val s = NavState().openEditPopup("pkg.reddit")
+        assertEquals(Overlay.EditPopup, s.overlay)
+        assertEquals("pkg.reddit", s.editPopupHost)
+        assertEquals(NavState(), s.back())
+    }
+
+    @Test fun selectWidget_onlyFromEditPopup_andBackReturnsToEditPopup() {
+        assertEquals(NavState(), NavState().openSelectWidget())
+        val s = NavState().openEditPopup("pkg.reddit").openSelectWidget()
+        assertEquals(Overlay.SelectWidget, s.overlay)
+        val back = s.back()
+        assertEquals(Overlay.EditPopup, back.overlay)
+        assertEquals("pkg.reddit", back.editPopupHost)
+        assertEquals(NavState(), back.back())
+    }
+
+    @Test fun editors_homeKeyClosesEverything_andBlockIndexAndSheet() {
+        val s = NavState().openEditPopup("pkg.reddit").openSelectWidget()
+        assertEquals(NavState(), s.homeKey())
+        assertEquals(s, s.indexDown(IndexSymbol.heading('A')))
+        assertEquals(s, s.openSheet(SheetTarget("x", false)))
+    }
 }

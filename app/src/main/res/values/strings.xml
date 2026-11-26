@@ -34,4 +34,14 @@
     <string name="edit_favorites_often">Often used</string>
     <string name="edit_favorites_rarely">Rarely used</string>
     <string name="edit_favorites_done">Done</string>
+    <string name="edit_popup_title">Edit %1$s pop-up</string>
+    <string name="edit_popup_widgets">Widgets</string>
+    <string name="edit_popup_add_widget">Add widget</string>
+    <string name="edit_popup_shortcuts">%1$s shortcuts</string>
+    <string name="edit_popup_shortcuts_subtitle">Shortcuts</string>
+    <string name="edit_popup_remove_widget">Remove</string>
+    <string name="select_widget_title">Select a widget</string>
+    <string name="select_widget_desc">Get useful info at your fingertips without having to open apps.</string>
+    <string name="select_widget_count_one">1 Widget</string>
+    <string name="select_widget_count_many">%1$d Widgets</string>
 </resources>
