@@ -1,6 +1,6 @@
 [versions]
 # SPEC 第2.2節。動的バージョン禁止。変更は docs/decisions.md に記録すること。
-agp = "9.5.2"
+agp = "9.5.3"
 kotlin = "2.4.20"
 composeBom = "2026.11.01"
 activityCompose = "1.13.0"

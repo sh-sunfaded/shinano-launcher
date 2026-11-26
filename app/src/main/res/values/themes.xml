@@ -1,6 +1,13 @@
 <resources>
-    <!-- ウィンドウ用の最小テーマ(フレームワーク標準。material は使わない)。UI の色は Compose 側 theme/ に置く。 -->
-    <style name="Theme.ShinanoLauncher" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/white</item>
+    <!--
+        ウィンドウ用の最小テーマ(フレームワーク標準。material は使わない)。UI の色は Compose 側 theme/ に置く。
+        SPEC-v0.2 3 の 1 / 4: 壁紙を全面に透過して見せる(windowShowWallpaper、背景は透明)。
+        バーの色は MainActivity の enableEdgeToEdge でも透明にするが、テーマ側でも透明にしておく。
+    -->
+    <style name="Theme.ShinanoLauncher" parent="android:Theme.Material.Wallpaper.NoTitleBar">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>

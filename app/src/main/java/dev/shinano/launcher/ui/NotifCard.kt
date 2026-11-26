@@ -36,7 +36,7 @@ import dev.shinano.launcher.R
 import dev.shinano.launcher.domain.NotifFormat
 import dev.shinano.launcher.domain.NotifSnapshot
 import dev.shinano.launcher.domain.ReplyStatus
-import dev.shinano.launcher.ui.theme.LauncherColors
+import dev.shinano.launcher.ui.theme.HomeColors
 import kotlinx.coroutines.flow.drop
 import java.time.ZoneId
 
@@ -62,14 +62,14 @@ fun NotifCard(
     }
     val header = listOfNotNull(time, notif.title?.takeIf { it.isNotBlank() }).joinToString("  ")
     val sent = status is ReplyStatus.Sent
-    val bodyColor = if (sent) LauncherColors.Faint else LauncherColors.OnBackground
-    val subColor = if (sent) LauncherColors.Faint else LauncherColors.SubText
+    val bodyColor = if (sent) HomeColors.Faint else HomeColors.Text
+    val subColor = if (sent) HomeColors.Faint else HomeColors.SubText
 
     Column(
         modifier
             .fillMaxWidth()
-            // 行のラベルの位置にそろえる(開閉ボタン 48dp + アイコン 48dp + 余白)。
-            .padding(start = CARD_START, end = 16.dp),
+            // 行のラベルの位置にそろえる(列の左から 70dp。HM4)。
+            .padding(start = HomeMetrics.RowLabelStart, end = HomeMetrics.RowEnd),
     ) {
         // 本文のタップは contentIntent(返信欄は別)。
         Column(
@@ -81,14 +81,14 @@ fun NotifCard(
         ) {
             BasicText(
                 text = header,
-                style = TextStyle(color = subColor, fontSize = 13.sp),
+                style = TextStyle(color = subColor, fontSize = 13.sp, shadow = HomeColors.TextShadow),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!notif.text.isNullOrBlank()) {
                 BasicText(
                     text = notif.text,
-                    style = TextStyle(color = bodyColor, fontSize = 15.sp),
+                    style = TextStyle(color = bodyColor, fontSize = 15.sp, shadow = HomeColors.TextShadow),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -99,7 +99,7 @@ fun NotifCard(
                 // 送信後は入力欄を閉じ、薄い表示にする(6.3 の 4)。
                 BasicText(
                     text = stringResource(R.string.reply_sent),
-                    style = TextStyle(color = LauncherColors.Faint, fontSize = 13.sp),
+                    style = TextStyle(color = HomeColors.Faint, fontSize = 13.sp),
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
             } else {
@@ -122,8 +122,8 @@ private fun ReplyField(draft: TextFieldState, failed: Boolean, onSend: () -> Uni
         BasicTextField(
             state = draft,
             lineLimits = TextFieldLineLimits.SingleLine,
-            textStyle = TextStyle(color = LauncherColors.OnBackground, fontSize = 15.sp),
-            cursorBrush = SolidColor(LauncherColors.OnBackground),
+            textStyle = TextStyle(color = HomeColors.Text, fontSize = 15.sp),
+            cursorBrush = SolidColor(HomeColors.Text),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             onKeyboardAction = { if (canSend) onSend() },
             modifier = Modifier.weight(1f),
@@ -132,7 +132,7 @@ private fun ReplyField(draft: TextFieldState, failed: Boolean, onSend: () -> Uni
                     if (draft.text.isEmpty()) {
                         BasicText(
                             text = stringResource(R.string.reply_hint),
-                            style = TextStyle(color = LauncherColors.SubText, fontSize = 15.sp),
+                            style = TextStyle(color = HomeColors.SubText, fontSize = 15.sp),
                         )
                     }
                     inner()
@@ -141,7 +141,7 @@ private fun ReplyField(draft: TextFieldState, failed: Boolean, onSend: () -> Uni
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(LauncherColors.Divider),
+                            .background(HomeColors.Divider),
                     )
                 }
             },
@@ -150,7 +150,7 @@ private fun ReplyField(draft: TextFieldState, failed: Boolean, onSend: () -> Uni
         BasicText(
             text = stringResource(R.string.reply_send),
             style = TextStyle(
-                color = if (canSend) LauncherColors.OnBackground else LauncherColors.Faint,
+                color = if (canSend) HomeColors.Text else HomeColors.Faint,
                 fontSize = 15.sp,
             ),
             modifier = Modifier
@@ -164,10 +164,9 @@ private fun ReplyField(draft: TextFieldState, failed: Boolean, onSend: () -> Uni
         // 送れなかったときは入力文字を残したまま理由を出す(6.3 の 5)。
         BasicText(
             text = stringResource(R.string.reply_failed),
-            style = TextStyle(color = LauncherColors.OnBackground, fontSize = 13.sp),
+            style = TextStyle(color = HomeColors.Text, fontSize = 13.sp),
             modifier = Modifier.padding(bottom = 8.dp),
         )
     }
 }
 
-private val CARD_START = 128.dp

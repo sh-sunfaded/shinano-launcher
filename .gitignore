@@ -18,3 +18,8 @@ local.properties
 keystore.properties
 *.jks
 *.keystore
+
+# Niagara 観察の証跡(個人の画面が写るのでコミットしない)
+observations/
+# Niagara 観察記録(個人の画面・通知・アプリ名が含まれるのでコミットしない)
+docs/niagara-notes.md
