@@ -41,6 +41,12 @@ object HomeMetrics {
     /** ラベルの開始位置(列の左から)。アイコン左余白 + アイコン + 間隔 = 70 dp(画面の x = 110 dp)。 */
     val RowLabelStart = RowIconStart + RowIconSize + RowIconLabelGap
 
+    /**
+     * GS1・GS2: 行の左右スワイプが発動する距離。観察は「36 dp で開き、32 dp では開かない」(`input swipe` の総距離)。
+     * ドラッグの距離はタッチスロップ(約 8〜10 dp)を引いて数えるので、実機で、その観察を再現できる値に合わせる。
+     */
+    val RowSwipeThreshold = 26.dp
+
     /** HM5・LP1: 押した位置から行全体へ広がる波紋の時間(約 200 ms)、消える時間(暫定 150 ms)、角丸(行の高さの半分 = ピル)。 */
     const val RippleMillis = 200
     const val HighlightOutMillis = 150

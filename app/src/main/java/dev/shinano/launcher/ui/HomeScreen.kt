@@ -78,7 +78,9 @@ import dev.shinano.launcher.R
 import dev.shinano.launcher.domain.FavoritesOps
 import dev.shinano.launcher.domain.EditFavoritesModel
 import dev.shinano.launcher.domain.IndexLayout
+import dev.shinano.launcher.domain.PopupTarget
 import dev.shinano.launcher.domain.SheetTarget
+import dev.shinano.launcher.data.StatusBarController
 import dev.shinano.launcher.domain.Overlay
 import kotlinx.coroutines.flow.first
 
@@ -151,6 +153,21 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     var lastEdit by remember { mutableStateOf<EditFavoritesModel?>(null) }
     if (state.editFavorites != null) lastEdit = state.editFavorites
 
+    // ポップアップカード(PU1): 開くのは約 230 ms(SPEC-v0.2 PU1 の「約 210〜250 ms」の中間)。閉じるのも同じ。
+    val popupTarget = state.nav.popup
+    val popupProgress = remember { Animatable(0f) }
+    LaunchedEffect(popupTarget != null) {
+        if (popupTarget != null) {
+            withFrameNanos { }
+            popupProgress.animateTo(1f, tween(durationMillis = 230, easing = FastOutSlowInEasing))
+        } else {
+            popupProgress.animateTo(0f, tween(durationMillis = 230, easing = FastOutSlowInEasing))
+        }
+    }
+    val popupMounted by remember { derivedStateOf { popupProgress.value > 0f } }
+    var lastPopup by remember { mutableStateOf<PopupTarget?>(null) }
+    if (popupTarget != null) lastPopup = popupTarget
+
     // BACK(HM8・DR1): 一覧(と暫定の検索欄)が開いていれば閉じる。ホームでは何も起きない(N5)。
     // 何も受けないと Home の Activity が終了して作り直されるため、ホームでも BackHandler で受ける。
     // 索引に触れている間の BACK は無視する(状態機械が判断する)。
@@ -171,9 +188,17 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         }
     }
 
-    val swipeUpThresholdPx = with(LocalDensity.current) { SWIPE_UP_THRESHOLD.toPx() }
+    val density = LocalDensity.current
+    val context = LocalContext.current
+    val swipeUpThresholdPx = with(density) { SWIPE_UP_THRESHOLD.toPx() }
     val swipeUp = remember(swipeUpThresholdPx) {
         SwipeConnection(swipeUpThresholdPx, downward = false) { viewModel.onSwipeUp() }
+    }
+    // ホームの下スワイプで通知シェードを開く(GS3)。権限は `EXPAND_STATUS_BAR`。距離は観察値がなく暫定で、上スワイプと同じ。
+    val swipeDown = remember(swipeUpThresholdPx) {
+        SwipeConnection(swipeUpThresholdPx, downward = true) {
+            if (viewModel.uiState.value.nav.overlay == Overlay.None) StatusBarController.expandNotifications(context)
+        }
     }
 
     // 壁紙を全面に透過して見せる(HM2)。背景は塗らない。
@@ -186,6 +211,8 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             state = state,
             onLaunch = { viewModel.launch(it) },
             onLongPress = { viewModel.openSheet(it, fromList = false) },
+            onSwipeRight = { pkg, yPx -> viewModel.openPopup(pkg, yPx / density.density) },
+            onSwipeLeft = { viewModel.launch(it) },
             onToggleExpanded = viewModel::toggleExpanded,
             onOpenNotification = viewModel::openNotification,
             draftFor = viewModel::draftFor,
@@ -211,7 +238,8 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 // しきい値は、192 dp で開き 160 dp では開かない(D-03)。タッチスロップ(約 10 dp)を引いた実効距離で数えるので、
                 // 実機で `input swipe` の 188 dp が開く 170 dp にした(180 dp だと 188 dp が開かなかった)。
                 // 設定 `Swipe Up for Smart Search`(既定 ON)は M13 で入るので、それまでは常に ON。
-                .nestedScroll(swipeUp),
+                .nestedScroll(swipeUp)
+                .nestedScroll(swipeDown),
         )
 
         if (allAppsOpen || overlayMounted) {
@@ -262,7 +290,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
 
         // 右端の索引(IX1)。ホームにも全アプリ一覧にも同じ部品を出し、触れると一覧に切り替わる(IX6)。
         // 検索画面・`Edit favorites`(自前の索引を持つ)・長押しシートが出ている間は出さない(LP1)。
-        if (!searchOpen && !searchMounted && !editOpen && !editMounted && sheetTarget == null && !sheetMounted) {
+        if (!searchOpen && !searchMounted && !editOpen && !editMounted && sheetTarget == null && !sheetMounted && popupTarget == null && !popupMounted) {
             val symbols = remember(state.sections.keys) { IndexLayout.symbols(state.sections.keys) }
             IndexWave(
                 symbols = symbols,
@@ -271,6 +299,23 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 onMove = viewModel::onIndexMove,
                 onUp = viewModel::onIndexUp,
             )
+        }
+
+        // ポップアップカード(PU1)。ホームの行は暗くしない。シートより下。
+        if (popupTarget != null || popupMounted) {
+            val t = popupTarget ?: lastPopup
+            val app = t?.let { target -> state.allApps.firstOrNull { it.packageName == target.packageName } }
+            if (t != null && app != null) {
+                PopupCard(
+                    app = app,
+                    target = t,
+                    shortcuts = state.popupShortcuts,
+                    progress = { popupProgress.value },
+                    onClose = viewModel::closePopup,
+                    onLaunchApp = { viewModel.launch(app.packageName) },
+                    onShortcut = viewModel::startShortcut,
+                )
+            }
         }
 
         // 行の長押しのボトムシート(LP1)。ホーム・全アプリ一覧のどちらの上にも載る。一番上に置く。
@@ -325,6 +370,8 @@ private fun FavoritesList(
     state: HomeUiState,
     onLaunch: (String) -> Unit,
     onLongPress: (String) -> Unit,
+    onSwipeRight: (String, Float) -> Unit,
+    onSwipeLeft: (String) -> Unit,
     onToggleExpanded: (String) -> Unit,
     onOpenNotification: (NotifSnapshot) -> Unit,
     draftFor: (String) -> TextFieldState,
@@ -360,6 +407,9 @@ private fun FavoritesList(
                     onClick = { onLaunch(pkg) },
                     // 長押しでボトムシート(LP1・LP3)。並べ替え・追加・削除は `Edit favorites` 画面で行う(LP5)。
                     onLongClick = { onLongPress(pkg) },
+                    // 右スワイプでポップアップ(GS1)、左スワイプで起動(GS2)。
+                    onSwipeRight = { y -> onSwipeRight(pkg, y) },
+                    onSwipeLeft = { onSwipeLeft(pkg) },
                     toggle = RowToggle(
                         visible = notifs.isNotEmpty(),
                         expanded = pkg in state.expanded,

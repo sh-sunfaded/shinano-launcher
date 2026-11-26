@@ -136,4 +136,36 @@ class NavStateTest {
         assertEquals(NavState(), s.homeKey())
         assertEquals(s, s.indexDown(a)) // 索引は編集画面の中の別の部品。ここでは遷移しない
     }
+
+    private val reddit = PopupTarget("pkg.reddit", 498f)
+
+    @Test fun popup_opensOnlyOnPlainHome() {
+        assertEquals(reddit, NavState().openPopup(reddit).popup)
+        val list = NavState().indexDown(a).indexUp()
+        assertEquals(list, list.openPopup(reddit)) // 一覧の上では開かない
+        assertEquals(NavState().openSearch(), NavState().openSearch().openPopup(reddit))
+        val sheet = NavState().openSheet(maps)
+        assertEquals(sheet, sheet.openPopup(reddit))
+        val touching = NavState().indexDown(IndexSymbol.Home) // ☆ に触れている間は開かない
+        assertEquals(touching, touching.openPopup(reddit))
+    }
+
+    @Test fun popup_backClosesOnlyThePopup() {
+        val s = NavState().openPopup(reddit)
+        assertEquals(NavState(), s.back())
+    }
+
+    @Test fun popup_homeKeyClosesItWithoutOpeningSearch() {
+        assertEquals(NavState(), NavState().openPopup(reddit).homeKey())
+    }
+
+    @Test fun popup_blocksIndexAndSheet() {
+        val s = NavState().openPopup(reddit)
+        assertEquals(s, s.indexDown(a))
+        assertEquals(s, s.openSheet(maps))
+    }
+
+    @Test fun popup_closePopup_keepsTheRestOfTheState() {
+        assertEquals(NavState(), NavState().openPopup(reddit).closePopup())
+    }
 }

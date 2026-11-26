@@ -7,6 +7,7 @@ import dev.shinano.launcher.data.AppRepository
 import dev.shinano.launcher.data.FavoritesRepository
 import dev.shinano.launcher.data.HiddenAppsRepository
 import dev.shinano.launcher.data.NotifBridge
+import dev.shinano.launcher.data.ShortcutRepository
 import dev.shinano.launcher.data.UsageRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,8 @@ object AppContainer {
         private set
     lateinit var hiddenAppsRepository: HiddenAppsRepository
         private set
+    lateinit var shortcutRepository: ShortcutRepository
+        private set
 
     val isInitialized: Boolean get() = initialized
 
@@ -51,6 +54,7 @@ object AppContainer {
         favoritesRepository = FavoritesRepository(context, appScope)
         usageRepository = UsageRepository(context, appScope)
         hiddenAppsRepository = HiddenAppsRepository(context, appScope)
+        shortcutRepository = ShortcutRepository(context)
         notifBridge = NotifBridge(context, appScope)
         notifBridge.refreshEnabled()
         appRepository.start(appScope)

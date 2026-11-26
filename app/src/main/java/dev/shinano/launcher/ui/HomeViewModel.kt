@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.AppGrouping
 import dev.shinano.launcher.domain.EditFavorites
+import dev.shinano.launcher.data.ShortcutEntry
+import dev.shinano.launcher.domain.PopupTarget
 import dev.shinano.launcher.domain.SheetTarget
 import dev.shinano.launcher.domain.IndexSymbol
 import dev.shinano.launcher.domain.NavState
@@ -34,10 +36,12 @@ class HomeViewModel : ViewModel() {
 
     private val usage = AppContainer.usageRepository
     private val hiddenApps = AppContainer.hiddenAppsRepository
+    private val shortcutRepo = AppContainer.shortcutRepository
 
     private val nav = MutableStateFlow(NavState())
     private val query = MutableStateFlow("")
     private val expanded = MutableStateFlow<Set<String>>(emptySet())
+    private val popupShortcuts = MutableStateFlow<List<ShortcutEntry>>(emptyList())
     private val replyStatus = MutableStateFlow<Map<String, ReplyStatus>>(emptyMap())
 
     /**
@@ -67,11 +71,17 @@ class HomeViewModel : ViewModel() {
     private val drafts = HashMap<String, TextFieldState>()
 
     // 入力は 4 つ(apps, favorites, notifications, listenerEnabled)+ 画面内状態。段階的に combine する。
-    private data class Screen(val nav: NavState, val query: String, val usage: UsageSnapshot, val hidden: Set<String>)
+    private data class Screen(
+        val nav: NavState,
+        val query: String,
+        val usage: UsageSnapshot,
+        val hidden: Set<String>,
+        val shortcuts: List<ShortcutEntry>,
+    )
 
-    private val screen = combine(nav, query, usageSnapshot, hiddenApps.hidden) { n, q, u, h -> Screen(n, q, u, h) }
+    private val screen = combine(nav, query, usageSnapshot, hiddenApps.hidden, popupShortcuts) { n, q, u, h, sc -> Screen(n, q, u, h, sc) }
 
-    private val base: StateFlow<HomeUiState> = combine(apps.apps, apps.ready, favorites.favorites, screen) { all, ready, favs, (n, q, u, hidden) ->
+    private val base: StateFlow<HomeUiState> = combine(apps.apps, apps.ready, favorites.favorites, screen) { all, ready, favs, (n, q, u, hidden, shortcuts) ->
         val byPkg = all.associateBy { it.packageName }
         val favEntries = favs.orEmpty().mapNotNull { byPkg[it] }
         // 全アプリ一覧・索引は、非表示のアプリを除く(DR4)。検索は、非表示のアプリも含めて、同じ並びで出す(LP6)。
@@ -82,6 +92,7 @@ class HomeViewModel : ViewModel() {
             favoritePackages = favEntries.mapTo(HashSet()) { it.packageName },
             nav = n,
             sections = sections,
+            popupShortcuts = if (n.popup != null) shortcuts else emptyList(),
             allApps = all,
             hidden = hidden,
             editFavorites = if (n.overlay == Overlay.EditFavorites) EditFavorites.build(all, favs.orEmpty(), hidden, u.home) else null,
@@ -152,6 +163,30 @@ class HomeViewModel : ViewModel() {
 
     fun setQuery(text: String) {
         if (nav.value.overlay == Overlay.Search) query.value = text
+    }
+
+    // ---- ポップアップカード(PU1・PU2)・行のスワイプ(GS1・GS2) ----
+
+    /**
+     * お気に入りの行の右スワイプ(GS1): ポップアップカードを開き、そのアプリのショートカットを読み込む(PU2)。
+     * [anchorCenterDp] は、押した行の縦の中央の y(dp)。既定のホームでないときは、ショートカットは空のまま。
+     */
+    fun openPopup(packageName: String, anchorCenterDp: Float) {
+        applyNav { it.openPopup(PopupTarget(packageName, anchorCenterDp)) }
+        if (nav.value.popup?.packageName != packageName) return
+        popupShortcuts.value = emptyList()
+        viewModelScope.launch {
+            val list = shortcutRepo.shortcuts(packageName)
+            // 読み込み中に別のポップアップを開いた・閉じたときは、捨てる。
+            if (nav.value.popup?.packageName == packageName) popupShortcuts.value = list
+        }
+    }
+
+    fun closePopup() = applyNav { it.closePopup() }
+
+    /** ポップアップのショートカットを起動する(PU2)。起動できたら、ポップアップを閉じる。 */
+    fun startShortcut(entry: ShortcutEntry) {
+        if (shortcutRepo.start(entry)) closePopup()
     }
 
     // ---- 長押しシート(LP1〜LP6)・Edit favorites(LP5)・非表示(LP6) ----

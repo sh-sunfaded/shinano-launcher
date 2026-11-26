@@ -3,6 +3,9 @@
 
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- ホームの下スワイプで通知シェードを開く(SPEC-v0.2 第3節の 17・GS3)。通常権限で、インストール時に自動付与される。 -->
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
+
     <!-- Android 11+ のパッケージ可視性: 起動可能アプリを LauncherApps で全件列挙するために必要。権限ではない。 -->
     <queries>
         <intent>

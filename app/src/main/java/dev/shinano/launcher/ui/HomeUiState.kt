@@ -1,5 +1,6 @@
 package dev.shinano.launcher.ui
 
+import dev.shinano.launcher.data.ShortcutEntry
 import dev.shinano.launcher.domain.AppEntry
 import dev.shinano.launcher.domain.EditFavoritesModel
 import dev.shinano.launcher.domain.GroupedApps
@@ -20,6 +21,8 @@ data class HomeUiState(
     val nav: NavState = NavState(),
     /** 全アプリ一覧の見出しごとのアプリ(`#`、`A`〜`Z`。該当のない文字は含めない。並びは使用頻度順か辞書順)。 */
     val sections: GroupedApps = emptyMap(),
+    /** 開いているポップアップカードのショートカット(PU2)。既定のホームでないとき、読み込み中は空。 */
+    val popupShortcuts: List<ShortcutEntry> = emptyList(),
     /** 端末の全アプリ(非表示を含む。長押しシートの対象を引くために使う)。 */
     val allApps: List<AppEntry> = emptyList(),
     /** 非表示にしたアプリ(全アプリ一覧・提案・編集画面の候補から外す。検索には出す。SPEC-v0.2 DR4)。 */

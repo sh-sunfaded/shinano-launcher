@@ -4,6 +4,12 @@ package dev.shinano.launcher.domain
 enum class Overlay { None, AllApps, Search, EditFavorites }
 
 /**
+ * 開いているポップアップカード(SPEC-v0.2 PU1)。[anchorCenter] は押した行の縦の中央の y(dp)。
+ * カードの位置は、この y から [PopupPlacement] で決める。
+ */
+data class PopupTarget(val packageName: String, val anchorCenter: Float)
+
+/**
  * 開いている長押しシート(SPEC-v0.2 LP1)。ホームの行([fromList] = false。LP3)と、全アプリ一覧の行(true。LP4)で
  * 項目が違う。シートは、そのときの重なり(ホームまたは全アプリ一覧)の上に載る。
  */
@@ -28,12 +34,13 @@ data class NavState(
     val overlay: Overlay = Overlay.None,
     val index: IndexPhase = IndexPhase.Idle,
     val sheet: SheetTarget? = null,
+    val popup: PopupTarget? = null,
 ) {
     val touching: IndexSymbol? get() = (index as? IndexPhase.Touching)?.symbol
 
     /** 索引に触れた(IX6)。`☆` 以外なら、ホームでも全アプリ一覧に切り替わる。検索画面では索引は出ない(何もしない)。 */
     fun indexDown(symbol: IndexSymbol): NavState =
-        if (overlay == Overlay.Search || overlay == Overlay.EditFavorites || sheet != null) this else if (symbol.kind == IndexSymbol.Kind.HOME) copy(index = IndexPhase.Touching(symbol))
+        if (overlay == Overlay.Search || overlay == Overlay.EditFavorites || sheet != null || popup != null) this else if (symbol.kind == IndexSymbol.Kind.HOME) copy(index = IndexPhase.Touching(symbol))
         else NavState(Overlay.AllApps, IndexPhase.Touching(symbol))
 
     /** 触れたままなぞった。 */
@@ -53,15 +60,22 @@ data class NavState(
     fun back(): NavState = when {
         index is IndexPhase.Touching -> this
         sheet != null -> copy(sheet = null)
+        popup != null -> copy(popup = null)
         overlay != Overlay.None -> NavState()
         else -> this
     }
 
     /** 行の長押しで、シートを開く(LP1)。触れている索引・検索画面・編集画面の上では開かない。 */
     fun openSheet(target: SheetTarget): NavState =
-        if (overlay == Overlay.Search || overlay == Overlay.EditFavorites || index is IndexPhase.Touching) this else copy(sheet = target)
+        if (overlay == Overlay.Search || overlay == Overlay.EditFavorites || popup != null || index is IndexPhase.Touching) this else copy(sheet = target)
 
     fun closeSheet(): NavState = copy(sheet = null)
+
+    /** お気に入りの行の右スワイプ(GS1)で、ポップアップカードを開く。ホームだけで開く(一覧・検索・編集画面・シートの上では開かない)。 */
+    fun openPopup(target: PopupTarget): NavState =
+        if (overlay != Overlay.None || sheet != null || popup != null || index !is IndexPhase.Idle) this else copy(popup = target)
+
+    fun closePopup(): NavState = copy(popup = null)
 
     /** `Edit favorites` 画面(LP5)を開く。シートも下の一覧も閉じる。 */
     fun openEditFavorites(): NavState = NavState(Overlay.EditFavorites)
@@ -74,7 +88,7 @@ data class NavState(
 
     /**
      * ホームが前面にあるときのホームボタン(HM7): 何も開いていなければ検索画面を開き、
-     * 検索画面・全アプリ一覧・長押しシート・編集画面が開いていれば、閉じてホームに戻る。
+     * 検索画面・全アプリ一覧・長押しシート・ポップアップ・編集画面が開いていれば、閉じてホームに戻る。
      */
-    fun homeKey(): NavState = if (overlay == Overlay.None && sheet == null) openSearch() else NavState()
+    fun homeKey(): NavState = if (overlay == Overlay.None && sheet == null && popup == null) openSearch() else NavState()
 }

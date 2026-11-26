@@ -13,7 +13,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,6 +47,9 @@ class RowToggle(val visible: Boolean, val expanded: Boolean, val onClick: () -> 
  * - 高さ 56 dp。アイコン 44 dp(列の左から 6 dp)、ラベルは列の左から 70 dp(画面の x=110 dp)、約 16 sp・1 行・白。
  * - 押した位置から白い波紋が広がり、約 200 ms で行全体の角丸ハイライトになる。指を離すまで保つ。
  *   スクロールが始まる(ポインタが奪われる)と消える([pressHighlight])。
+ * - 右スワイプ([onSwipeRight]。GS1: ポップアップ)・左スワイプ([onSwipeLeft]。GS2: 起動)。しきい値([HomeMetrics.RowSwipeThreshold])
+ *   に達した時点で、指を離さなくても 1 回だけ呼ぶ。縦スクロールとは、最初の動きの向きで取り合わない。
+ *   [onSwipeRight] には、この行の縦の中央の y(px。ウィンドウの座標)を渡す(カードの位置を決めるため)。
  * - 長押し(約 400 ms で確定)で [onLongClick] を呼ぶ。確定の振動(`LONG_PRESS`)は `combinedClickable` が出す。
  *   ホームの行も全アプリ一覧の行も、長押しはボトムシート(LP1)を開く。
  */
@@ -48,14 +60,19 @@ fun FavoriteRow(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onSwipeRight: ((anchorCenterPx: Float) -> Unit)? = null,
+    onSwipeLeft: (() -> Unit)? = null,
     toggle: RowToggle? = null,
     badge: Int = 0,
 ) {
     val noIndication = remember { MutableInteractionSource() }
+    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val thresholdPx = with(LocalDensity.current) { HomeMetrics.RowSwipeThreshold.toPx() }
 
     Box(modifier) {
         Row(
             modifier = Modifier
+                .onGloballyPositioned { coords = it }
                 .fillMaxWidth()
                 .height(HomeMetrics.RowHeight)
                 // 押下の波紋とハイライト(HM5・LP1)。
@@ -65,6 +82,30 @@ fun FavoriteRow(
                     indication = null,
                     onClick = onClick,
                     onLongClick = onLongClick,
+                )
+                // 左右のスワイプ(GS1・GS2)。タップ・長押しより内側に置き、横にドラッグし始めたらタップを取り消す。
+                .then(
+                    if (onSwipeRight == null && onSwipeLeft == null) Modifier else Modifier.pointerInput(onSwipeRight, onSwipeLeft) {
+                        var total = 0f
+                        var fired = false
+                        detectHorizontalDragGestures(
+                            onDragStart = { total = 0f; fired = false },
+                            onHorizontalDrag = { change, amount ->
+                                change.consume()
+                                total += amount
+                                if (!fired) {
+                                    if (total >= thresholdPx && onSwipeRight != null) {
+                                        fired = true
+                                        val c = coords
+                                        onSwipeRight(if (c != null) c.positionInRoot().y + c.size.height / 2f else 0f)
+                                    } else if (total <= -thresholdPx && onSwipeLeft != null) {
+                                        fired = true
+                                        onSwipeLeft()
+                                    }
+                                }
+                            },
+                        )
+                    },
                 )
                 .padding(start = HomeMetrics.RowIconStart, end = HomeMetrics.RowEnd),
             verticalAlignment = Alignment.CenterVertically,
