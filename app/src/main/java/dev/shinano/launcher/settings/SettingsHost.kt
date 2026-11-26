@@ -279,7 +279,8 @@ private fun SettingRow(
         Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(interactionSource = noIndication, indication = null, onClick = onClick) else Modifier)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            // 行の間隔(H-01): 副題 1 行で約 75 dp、副題なしで約 55 dp(タイトル 25.6 + 副題 19.2 + 上下 15 dp ずつ = 74.8)。
+            .padding(horizontal = 24.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon) IconCircle() else Spacer(Modifier.size(36.dp))

@@ -54,7 +54,8 @@ fun MediaPlayerBlock(media: MediaState, onPrevious: () -> Unit, onPlayPause: () 
         ) {
             if (art != null) Image(bitmap = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(88.dp))
         }
-        Column(Modifier.offset(x = TEXT_START).padding(end = 6.dp, top = 8.dp)) {
+        // `offset` ではなく `padding` で左を空ける(曲名が長いとき、列の右端(右 6 dp)で省略記号になるように、幅を縮める)。
+        Column(Modifier.padding(start = TEXT_START, end = 6.dp, top = 8.dp)) {
             BasicText(
                 text = media.title.orEmpty(),
                 style = TextStyle(color = HomeColors.Text, fontSize = 16.sp, lineHeight = 22.8.sp, lineHeightStyle = TRIM_NONE, shadow = HomeColors.TextShadow),
