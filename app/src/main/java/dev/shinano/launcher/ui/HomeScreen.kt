@@ -87,6 +87,7 @@ import dev.shinano.launcher.domain.SheetTarget
 import dev.shinano.launcher.data.StatusBarController
 import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.Overlay
+import dev.shinano.launcher.domain.BarAppearance
 import dev.shinano.launcher.domain.Tone
 import dev.shinano.launcher.settings.SettingsActivity
 import kotlinx.coroutines.flow.first
@@ -222,9 +223,10 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     SideEffect {
         activity?.window?.let { w ->
             WindowInsetsControllerCompat(w, w.decorView).apply {
-                // TN9: Dark(明るい壁紙)のときは、暗い色のアイコン(`isAppearanceLight*` が true)。
-                isAppearanceLightStatusBars = wallpaperTone == Tone.Dark
-                isAppearanceLightNavigationBars = wallpaperTone == Tone.Dark
+                // TN9: Dark のときは、ホームが直接見えている間だけ暗いアイコン(`BarAppearance`)。シート・ポップアップ・編集画面の間は明るいまま。
+                val darkBars = BarAppearance.darkIcons(wallpaperTone, state.nav)
+                isAppearanceLightStatusBars = darkBars
+                isAppearanceLightNavigationBars = darkBars
             }
         }
     }

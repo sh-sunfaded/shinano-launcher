@@ -34,7 +34,7 @@
 | TN6 | 長押しシート表示中にホームを暗くする幕(黒、約 0.68) | 現行のまま | 現行のまま(シートの背後は変えない) |
 | TN7 | 押下ハイライト(白い角丸)・波紋 | 現行の白 | 黒、不透明度 0.12(暫定) |
 | TN8 | アイコンの形状 `Dots` の点の色 | 現行 | 主な文字と同じ色 |
-| TN9 | **ステータスバーとナビゲーションバーのアイコン** | 明るい色のアイコン | 暗い色のアイコン(`isAppearanceLightStatusBars` と `isAppearanceLightNavigationBars` を Dark のとき true) |
+| TN9 | **ステータスバーとナビゲーションバーのアイコン** | 明るい色のアイコン | **改訂(本人の指示)**: Dark のとき、アイコンは**ホームが直接見えている間だけ暗い色**(`isAppearanceLightStatusBars` と `isAppearanceLightNavigationBars` を true)。ボトムシート、ポップアップ、`Edit favorites`、全画面の編集画面(`Edit <App> pop-up`・`Select a widget`)が出ている間は、Light のときと同じ明るいアイコン。判定は `NavState` の overlay・シート・ポップアップから導く(純粋関数 `BarAppearance.darkIcons`) |
 | TN10 | 索引の波・文字 | 白 | 主な文字と同じ色(波の形・寸法は変えない)。頭出しガイドの円は変えない |
 
 - 色調が変わるときは、色を **300 ms** で補間する(`animateColorAsState`、`tween(300)`)。切り替わりで画面が組み直されないようにする。
