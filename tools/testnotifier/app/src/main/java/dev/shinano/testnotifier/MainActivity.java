@@ -19,6 +19,7 @@ import android.os.Bundle;
  * --es mode conv  : 会話形式(MessagingStyle)の通知 2 件(Reply と Mute chat のボタン。M11)
  * --es mode conv1 : 会話形式の通知 1 件(入力欄が最初から出る。M11)
  * --es mode group : 子の通知 2 件+グループの要約 1 件(最後の 1 件を消すと要約も消える。M11)
+ * --es mode many  : 返信なしの通知 6 件(カードが 500 dp を超えるときのスクロール・4 件以上の表示の確認)
  * --es mode clear : このアプリの通知をすべて取り消す
  * --es mode media      : 再生中の MediaSession を作る(M14。前へ・再生/一時停止・次へは logcat -s ReplyTest に出る)
  * --es mode mediapause : その MediaSession を一時停止にする
@@ -131,8 +132,9 @@ public class MainActivity extends Activity {
             nm.cancelAll();
             return true;
         }
-        if ("multi".equals(mode)) {
-            for (int i = 1; i <= 3; i++) {
+        if ("multi".equals(mode) || "many".equals(mode)) {
+            int n = "many".equals(mode) ? 6 : 3;
+            for (int i = 1; i <= n; i++) {
                 nm.notify(10 + i, new Notification.Builder(this, "t").setSmallIcon(android.R.drawable.ic_dialog_info)
                         .setContentTitle("Topic " + i).setContentText("Post number " + i + " in a community you follow")
                         .setStyle(new Notification.BigTextStyle().bigText("Post number " + i + " in a community you follow"))
