@@ -5,7 +5,9 @@ import android.util.Log
 import dev.shinano.launcher.data.AppIconCache
 import dev.shinano.launcher.data.AppRepository
 import dev.shinano.launcher.data.FavoritesRepository
+import dev.shinano.launcher.data.BackupManager
 import dev.shinano.launcher.data.HiddenAppsRepository
+import dev.shinano.launcher.data.MediaMonitor
 import dev.shinano.launcher.data.NotifBridge
 import dev.shinano.launcher.data.PopupConfigRepository
 import dev.shinano.launcher.data.WidgetHostController
@@ -52,6 +54,10 @@ object AppContainer {
         private set
     lateinit var settingsRepository: SettingsRepository
         private set
+    lateinit var backupManager: BackupManager
+        private set
+    lateinit var mediaMonitor: MediaMonitor
+        private set
 
     val isInitialized: Boolean get() = initialized
 
@@ -69,6 +75,8 @@ object AppContainer {
         widgetHost = WidgetHostController(context)
         settingsRepository = SettingsRepository(context, appScope)
         notifBridge = NotifBridge(context, appScope)
+        backupManager = BackupManager(favoritesRepository, hiddenAppsRepository, popupConfigRepository, settingsRepository, usageRepository, appRepository)
+        mediaMonitor = MediaMonitor(context, appScope, settingsRepository.settings, notifBridge.listenerEnabled)
         notifBridge.refreshEnabled()
         appRepository.start(appScope)
         pruneUninstalledFavorites()

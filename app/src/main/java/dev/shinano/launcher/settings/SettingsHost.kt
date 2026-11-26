@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings as SystemSettings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,7 +60,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.IconShape
 import dev.shinano.launcher.domain.Settings
+import dev.shinano.launcher.data.RestoreResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class Page(val title: String) {
     Top("Shinano settings"),
@@ -81,11 +86,46 @@ fun SettingsHost(onExit: () -> Unit) {
     val settings by repo.settings.collectAsStateWithLifecycle()
     var pageName by rememberSaveable { mutableStateOf(Page.Top.name) }
     var smartSearchOpen by rememberSaveable { mutableStateOf(false) }
+    var backupOpen by rememberSaveable { mutableStateOf(false) }
+    var backupMessage by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // バックアップ(BK1): ファイルは Storage Access Framework で選ぶ(権限なし、ネットワークなし)。
+    val createLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            scope.launch {
+                backupMessage = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(AppContainer.backupManager.create().toByteArray()) }
+                    }.fold(onSuccess = { "Backup saved" }, onFailure = { "Couldn't save the backup" })
+                }
+            }
+        }
+    }
+    val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)!!.use { input ->
+                            val bytes = input.readNBytes(MAX_BACKUP_BYTES + 1)
+                            if (bytes.size > MAX_BACKUP_BYTES) null else String(bytes)
+                        }
+                    }.getOrNull()
+                }
+                backupMessage = when (AppContainer.backupManager.restore(text)) {
+                    is RestoreResult.Restored -> "Backup restored"
+                    RestoreResult.NotBackup -> "This is not a Shinano backup"
+                    RestoreResult.TooNew -> "This backup is from a newer version"
+                }
+            }
+        }
+    }
     val page = Page.valueOf(pageName)
 
     BackHandler(enabled = true) {
         when {
             smartSearchOpen -> smartSearchOpen = false
+            backupOpen -> backupOpen = false
             page == Page.HideApps -> pageName = Page.Productivity.name
             page != Page.Top -> pageName = Page.Top.name
             else -> onExit()
@@ -133,8 +173,7 @@ fun SettingsHost(onExit: () -> Unit) {
                 item { SwitchRow("Show Battery Percentage", "Next to the date", settings.showBattery) { on -> update { it.copy(showBattery = on) } } }
                 item { SwitchRow("Allow Home Screen Rotation", "When you turn your device", settings.allowRotation) { on -> update { it.copy(allowRotation = on) } } }
                 item { SwitchRow("Allow Haptic Feedback", "Follow system", settings.allowHaptics) { on -> update { it.copy(allowHaptics = on) } } }
-                // `Backup & Restore`(BK1)は M14。それまでは押しても何も起きない。
-                item { NavRow("Backup & Restore", "Save and restore your setup", icon = false) { } }
+                item { NavRow("Backup & Restore", "Save and restore your setup", icon = false) { backupMessage = null; backupOpen = true } }
                 item { NavRow("Change default launcher", null, icon = false) { startSafely(context, Intent(SystemSettings.ACTION_HOME_SETTINGS)) } }
                 item {
                     NavRow("App info", "Version ${versionName()}", icon = false) {
@@ -145,6 +184,14 @@ fun SettingsHost(onExit: () -> Unit) {
             Page.HideApps -> HideAppsPage()
         }
 
+        if (backupOpen) {
+            BackupSheet(
+                message = backupMessage,
+                onCreate = { backupMessage = null; createLauncher.launch("shinano-backup-${java.time.LocalDate.now()}.json") },
+                onRestore = { backupMessage = null; openLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                onClose = { backupOpen = false },
+            )
+        }
         if (smartSearchOpen) {
             SmartSearchSheet(
                 settings = settings,
@@ -307,6 +354,37 @@ private fun SmartSearchSheet(settings: Settings, onSmartSuggestions: (Boolean) -
     }
 }
 
+/** `Backup & Restore` のシート(BK1): 説明、`Create backup` と `Restore backup`、結果のメッセージ。 */
+@Composable
+private fun BackupSheet(message: String?, onCreate: () -> Unit, onRestore: () -> Unit, onClose: () -> Unit) {
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).pointerInput(Unit) { detectTapGestures { onClose() } })
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                .background(BG)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .padding(start = 32.dp, end = 32.dp, top = 28.dp, bottom = navInset + 24.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            BasicText(text = "Backup & Restore", style = TextStyle(color = TEXT, fontSize = 24.sp, fontWeight = FontWeight.Medium))
+            BasicText(
+                text = "Save your favorites, hidden apps, pop-ups, settings and usage to a file, and restore them later. Wallpaper, shortcuts and widgets are not included.",
+                style = TextStyle(color = SUB, fontSize = 14.sp, lineHeight = 19.sp),
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+            SheetCard("Create backup", "Save to a file you choose", null, onCreate)
+            SheetCard("Restore backup", "Replace the current setup with a backup file", null, onRestore)
+            if (message != null) {
+                BasicText(text = message, style = TextStyle(color = ACCENT, fontSize = 15.sp, fontWeight = FontWeight.Medium), modifier = Modifier.padding(top = 12.dp))
+            }
+        }
+    }
+}
+
 @Composable
 private fun SheetCard(title: String, subtitle: String, checked: Boolean?, onClick: (() -> Unit)?) {
     val noIndication = remember { MutableInteractionSource() }
@@ -385,6 +463,9 @@ private fun versionName(): String {
     val context = LocalContext.current
     return remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "" }
 }
+
+/** 読み込むバックアップの上限(普通は数十 KB。壊れた・無関係な大きなファイルを読まないため)。 */
+private const val MAX_BACKUP_BYTES = 5 * 1024 * 1024
 
 private val BG = Color(0xFF0A122A)
 private val CARD = Color(0xFF222D47)

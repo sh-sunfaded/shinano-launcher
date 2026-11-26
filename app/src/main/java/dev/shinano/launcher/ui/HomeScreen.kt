@@ -268,6 +268,9 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             onLongPress = { viewModel.openSheet(it, fromList = false) },
             onSwipeRight = { pkg, yPx -> viewModel.openPopup(pkg, yPx / density.density) },
             onSwipeLeft = { viewModel.launch(it) },
+            onMediaPrevious = viewModel::mediaPrevious,
+            onMediaPlayPause = viewModel::mediaPlayPause,
+            onMediaNext = viewModel::mediaNext,
             contentPadding = PaddingValues(
                 start = HomeMetrics.ColumnStart,
                 end = HomeMetrics.ColumnEnd,
@@ -458,6 +461,9 @@ private fun FavoritesList(
     onLongPress: (String) -> Unit,
     onSwipeRight: (String, Float) -> Unit,
     onSwipeLeft: (String) -> Unit,
+    onMediaPrevious: () -> Unit,
+    onMediaPlayPause: () -> Unit,
+    onMediaNext: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -467,6 +473,10 @@ private fun FavoritesList(
     LazyColumn(state = listState, modifier = modifier, contentPadding = contentPadding) {
         // 先頭要素は時計ブロック(HM1)。スクロールで一緒に流れる。
         item(key = "clock") { ClockBlock(showBattery = state.settings.showBattery) }
+        // メディアプレイヤー(MD1): 時計ブロックの直下。設定 `Media Player` が ON で、再生中(または一時停止から 5 分以内)のとき。
+        state.media?.let { m ->
+            item(key = "media") { MediaPlayerBlock(m, onPrevious = onMediaPrevious, onPlayPause = onMediaPlayPause, onNext = onMediaNext) }
+        }
         // 通知アクセスが有効でない間は表示する(F10。設定 `Home Screen Notifications` が OFF のときは出さない)。有効になれば消える。
         if (state.ready && state.settings.homeNotifications && !state.listenerEnabled) item(key = "notif-band") { NotifAccessBand() }
         // お気に入りが 0 件のときの案内。観察待ち(A-05)の暫定として、時計ブロックのあとに 1 行(SPEC-v0.2 第10節)。

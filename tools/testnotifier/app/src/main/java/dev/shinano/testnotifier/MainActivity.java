@@ -20,6 +20,9 @@ import android.os.Bundle;
  * --es mode conv1 : 会話形式の通知 1 件(入力欄が最初から出る。M11)
  * --es mode group : 子の通知 2 件+グループの要約 1 件(最後の 1 件を消すと要約も消える。M11)
  * --es mode clear : このアプリの通知をすべて取り消す
+ * --es mode media      : 再生中の MediaSession を作る(M14。前へ・再生/一時停止・次へは logcat -s ReplyTest に出る)
+ * --es mode mediapause : その MediaSession を一時停止にする
+ * --es mode mediaoff   : その MediaSession を解放する
  */
 public class MainActivity extends Activity {
     @Override
@@ -81,8 +84,49 @@ public class MainActivity extends Activity {
         return new Notification.Action.Builder(Icon.createWithResource(this, android.R.drawable.ic_menu_info_details), label, pi).build();
     }
 
+    // M14: プロセスが生きている間、セッションを持ち続ける(Activity は閉じても、セッションは残る)。
+    private static android.media.session.MediaSession session;
+
+    private static void setState(int state) {
+        android.media.session.PlaybackState ps = new android.media.session.PlaybackState.Builder()
+                .setActions(android.media.session.PlaybackState.ACTION_PLAY | android.media.session.PlaybackState.ACTION_PAUSE
+                        | android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT | android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+                .setState(state, 0, state == android.media.session.PlaybackState.STATE_PLAYING ? 1f : 0f).build();
+        session.setPlaybackState(ps);
+    }
+
+    private boolean postMedia(String mode) {
+        if ("mediaoff".equals(mode)) {
+            if (session != null) { session.release(); session = null; }
+            return true;
+        }
+        if ("media".equals(mode)) {
+            if (session == null) {
+                session = new android.media.session.MediaSession(getApplicationContext(), "testnotifier");
+                session.setCallback(new android.media.session.MediaSession.Callback() {
+                    @Override public void onPlay() { android.util.Log.i("ReplyTest", "RECEIVED media play"); setState(android.media.session.PlaybackState.STATE_PLAYING); }
+                    @Override public void onPause() { android.util.Log.i("ReplyTest", "RECEIVED media pause"); setState(android.media.session.PlaybackState.STATE_PAUSED); }
+                    @Override public void onSkipToNext() { android.util.Log.i("ReplyTest", "RECEIVED media next"); }
+                    @Override public void onSkipToPrevious() { android.util.Log.i("ReplyTest", "RECEIVED media previous"); }
+                });
+                session.setMetadata(new android.media.MediaMetadata.Builder()
+                        .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, "Test Song Title")
+                        .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, "Test Artist").build());
+            }
+            session.setActive(true);
+            setState(android.media.session.PlaybackState.STATE_PLAYING);
+            return true;
+        }
+        if ("mediapause".equals(mode)) {
+            if (session != null) setState(android.media.session.PlaybackState.STATE_PAUSED);
+            return true;
+        }
+        return false;
+    }
+
     /** M11 用の通知。処理したら true。 */
     private boolean postM11(NotificationManager nm, String mode) {
+        if (postMedia(mode)) return true;
         if ("clear".equals(mode)) {
             nm.cancelAll();
             return true;

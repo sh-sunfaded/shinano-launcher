@@ -1,5 +1,6 @@
 package dev.shinano.launcher.ui
 
+import dev.shinano.launcher.data.MediaState
 import dev.shinano.launcher.data.ShortcutEntry
 import dev.shinano.launcher.data.WidgetApp
 import dev.shinano.launcher.domain.EditPopupModel
@@ -35,6 +36,8 @@ data class HomeUiState(
     val editPopupShortcutsSubtitle: String? = null,
     /** `Select a widget` の一覧(その画面が開いているときだけ。PU4)。アプリ名の順。 */
     val widgetApps: List<WidgetApp> = emptyList(),
+    /** プレイヤーに出すメディアのセッション(MD1)。設定 `Media Player` が OFF・条件を満たさないときは null。 */
+    val media: MediaState? = null,
     /** 設定の値(SPEC-v0.2 ST)。 */
     val settings: Settings = Settings(),
     /** 提案アプリ(HM6)。お気に入りの末尾に 1 件。なければ null。 */

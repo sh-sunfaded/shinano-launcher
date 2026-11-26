@@ -161,7 +161,7 @@ class HomeViewModel : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     /** 通知の加工(お気に入りへの絞り込み)は UI が収集している間だけ行う(WhileSubscribed)。 */
-    val uiState: StateFlow<HomeUiState> = combine(base, notifs.state, notifs.listenerEnabled, replyStatus, usage.usage) { b, n, enabled, rs, usageData ->
+    val uiState: StateFlow<HomeUiState> = combine(base, notifs.state, notifs.listenerEnabled, combine(replyStatus, AppContainer.mediaMonitor.state) { r, m -> r to m }, usage.usage) { b, n, enabled, (rs, media), usageData ->
         // 消えた通知の入力欄・送信状態は持ち越さない。
         val liveKeys = n.snapshots.values.flatMapTo(HashSet()) { list -> list.map { it.key } }
         drafts.keys.retainAll(liveKeys)
@@ -177,6 +177,7 @@ class HomeViewModel : ViewModel() {
         val onHome = b.favoritePackages + listOfNotNull(suggested?.packageName)
         b.copy(
             suggestedApp = suggested,
+            media = media,
             listenerEnabled = enabled,
             notifByPkg = if (b.settings.homeNotifications) n.snapshots.filterKeys { it in onHome } else emptyMap(),
             replyStatus = rs.filterKeys { it in liveKeys },
@@ -416,6 +417,18 @@ class HomeViewModel : ViewModel() {
     fun setFavoriteOrder(order: List<String>) {
         viewModelScope.launch { favorites.setOrder(order) }
     }
+
+    // ---- メディアプレイヤーの 3 つのボタン(MD1) ----
+
+    fun mediaPrevious() { uiState.value.media?.controller?.transportControls?.skipToPrevious() }
+
+    /** 再生中なら一時停止、そうでなければ再生。 */
+    fun mediaPlayPause() {
+        val m = uiState.value.media ?: return
+        if (m.playing) m.controller.transportControls.pause() else m.controller.transportControls.play()
+    }
+
+    fun mediaNext() { uiState.value.media?.controller?.transportControls?.skipToNext() }
 
     /**
      * 通知本文のタップ(NT10): contentIntent を送る。なければ(または送れなければ)当該アプリを起動する。

@@ -44,6 +44,11 @@ class UsageRepository(context: Context, scope: CoroutineScope) {
         }
     }
 
+    /** バックアップから戻す(BK1): 記録をまるごと置き換える。 */
+    suspend fun replace(data: UsageData) {
+        store.edit { prefs -> prefs[key] = UsageCodec.encode(data) }
+    }
+
     /** アンインストール済みの package の記録を捨てる(記録が増え続けないように)。 */
     suspend fun prune(installed: Set<String>) {
         store.edit { prefs ->
