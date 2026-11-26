@@ -2,22 +2,26 @@ package dev.shinano.launcher.ui
 
 import dev.shinano.launcher.domain.AppEntry
 import dev.shinano.launcher.domain.GroupedApps
+import dev.shinano.launcher.domain.NavState
 import dev.shinano.launcher.domain.NotifSnapshot
 import dev.shinano.launcher.domain.ReplyStatus
 
 /**
- * 画面状態は 1 つの [HomeUiState] に集約し、ドロワー・索引・検索の状態はすべてここから派生させる(SPEC 6.1)。
+ * 画面状態は 1 つの [HomeUiState] に集約し、全アプリ一覧・索引・検索の状態はすべてここから派生させる(SPEC 6.1、SPEC-v0.2 6.3)。
  */
 data class HomeUiState(
     /** 列挙とお気に入りの両方の読み込みが済んだか。済むまで「0 件」表示を出さない。 */
     val ready: Boolean = false,
     val favorites: List<AppEntry> = emptyList(),
     val favoritePackages: Set<String> = emptySet(),
-    val drawerOpen: Boolean = false,
-    val query: String = "",
-    /** 検索中でないときのドロワー内容(見出し付き)。 */
+    /** 全アプリ一覧と索引の遷移(SPEC-v0.2 6.3)。画面の重なりと索引の状態は、ここから派生させる。 */
+    val nav: NavState = NavState(),
+    /** 全アプリ一覧の見出しごとのアプリ(`#`、`A`〜`Z`。該当のない文字は含めない。並びは使用頻度順か辞書順)。 */
     val sections: GroupedApps = emptyMap(),
-    /** 検索中(query が空白でない)のときだけ非 null。見出し・索引なしの平坦な一覧。 */
+    /** 暫定(M8 で検索画面に置き換える): 全アプリ一覧の検索欄を開いているか。 */
+    val searching: Boolean = false,
+    val query: String = "",
+    /** 検索中(query が空白でない)のときだけ非 null。見出し・索引なしの平坦な一覧(暫定)。 */
     val searchResults: List<AppEntry>? = null,
     /** 通知アクセスが有効か。無効の間 Home 上部に導線の帯を出す(F10)。 */
     val listenerEnabled: Boolean = false,

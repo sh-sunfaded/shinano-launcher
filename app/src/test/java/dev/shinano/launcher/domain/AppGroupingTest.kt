@@ -20,9 +20,17 @@ class AppGroupingTest {
 
     @Test fun initial_nonLatin_isHash() {
         assertEquals('#', AppGrouping.initialOf("1Password"))
-        assertEquals('#', AppGrouping.initialOf("カメラ"))
         assertEquals('#', AppGrouping.initialOf("設定"))
         assertEquals('#', AppGrouping.initialOf("_x"))
+    }
+
+    @Test fun initial_kana_isTheHepburnInitial() {
+        // SPEC-v0.2 IX2: かなで始まるラベルは、読みのローマ字の頭文字
+        assertEquals('K', AppGrouping.initialOf("カメラ"))
+        assertEquals('H', AppGrouping.initialOf("ホロドリ"))
+        assertEquals('S', AppGrouping.initialOf("シャニマス"))
+        assertEquals('T', AppGrouping.initialOf("タウンWiFi"))
+        assertEquals('#', AppGrouping.initialOf("学マス")) // 漢字は読めない
     }
 
     @Test fun initial_emptyOrBlank_isHash() {
@@ -38,10 +46,30 @@ class AppGroupingTest {
         assertEquals(listOf("pkg.alpha", "a.pkg", "z.pkg"), sorted.map { it.packageName })
     }
 
-    @Test fun group_ordersHeadingsAtoZThenHash_andOmitsEmpty() {
-        val grouped = AppGrouping.group(listOf(app("カメラ"), app("zoom"), app("Calc"), app("alpha"), app("apple")))
-        assertEquals(listOf('A', 'C', 'Z', '#'), grouped.keys.toList())
+    @Test fun group_ordersHashFirstThenAtoZ_andOmitsEmpty() {
+        val grouped = AppGrouping.group(listOf(app("設定"), app("zoom"), app("Calc"), app("alpha"), app("apple"), app("カメラ")))
+        assertEquals(listOf('#', 'A', 'C', 'K', 'Z'), grouped.keys.toList())
         assertEquals(listOf("alpha", "apple"), grouped.getValue('A').map { it.label })
+        assertEquals(listOf("カメラ"), grouped.getValue('K').map { it.label })
+    }
+
+    @Test fun group_withUsage_ordersByScoreDescending_thenByLabel() {
+        val apps = listOf(app("Calendar"), app("Camera"), app("Chrome"), app("Clock"))
+        val usage = mapOf("pkg.chrome" to 5.0, "pkg.clock" to 5.0, "pkg.camera" to 1.5)
+        val grouped = AppGrouping.group(apps, usage)
+        // 同スコアの Chrome と Clock はラベル順、記録のない Calendar は 0 として最後
+        assertEquals(listOf("Chrome", "Clock", "Camera", "Calendar"), grouped.getValue('C').map { it.label })
+    }
+
+    @Test fun group_usageNull_isAlphabetical() {
+        val apps = listOf(app("Clock"), app("Calendar"), app("Camera"))
+        assertEquals(listOf("Calendar", "Camera", "Clock"), AppGrouping.group(apps, null).getValue('C').map { it.label })
+    }
+
+    @Test fun group_usageOnlyReordersWithinASection() {
+        val apps = listOf(app("alpha"), app("Zed"))
+        val grouped = AppGrouping.group(apps, mapOf("pkg.zed" to 100.0))
+        assertEquals(listOf('A', 'Z'), grouped.keys.toList()) // 見出しの順は変わらない
     }
 
     @Test fun group_empty_isEmpty() {

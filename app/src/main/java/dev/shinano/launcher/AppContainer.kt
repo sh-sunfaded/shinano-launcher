@@ -6,6 +6,7 @@ import dev.shinano.launcher.data.AppIconCache
 import dev.shinano.launcher.data.AppRepository
 import dev.shinano.launcher.data.FavoritesRepository
 import dev.shinano.launcher.data.NotifBridge
+import dev.shinano.launcher.data.UsageRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +34,8 @@ object AppContainer {
         private set
     lateinit var notifBridge: NotifBridge
         private set
+    lateinit var usageRepository: UsageRepository
+        private set
 
     val isInitialized: Boolean get() = initialized
 
@@ -43,6 +46,7 @@ object AppContainer {
         appRepository = AppRepository(context)
         iconCache = AppIconCache(context, appRepository)
         favoritesRepository = FavoritesRepository(context, appScope)
+        usageRepository = UsageRepository(context, appScope)
         notifBridge = NotifBridge(context, appScope)
         notifBridge.refreshEnabled()
         appRepository.start(appScope)
@@ -62,6 +66,8 @@ object AppContainer {
                 favoritesRepository.prune(installed)
                 Log.i(TAG, "pruned uninstalled favorites")
             }
+            // 使用頻度の記録も同じ条件で捨てる(SPEC-v0.2 6.2)。
+            if (installed.isNotEmpty()) usageRepository.prune(installed)
         }
     }
 }

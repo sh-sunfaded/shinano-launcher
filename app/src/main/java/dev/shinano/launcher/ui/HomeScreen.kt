@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -27,7 +29,7 @@ import dev.shinano.launcher.domain.NotifSnapshot
 import dev.shinano.launcher.domain.ReplyStatus
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -57,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -70,61 +73,61 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.shinano.launcher.R
 import dev.shinano.launcher.domain.FavoritesOps
+import dev.shinano.launcher.domain.IndexLayout
+import dev.shinano.launcher.domain.Overlay
 import kotlinx.coroutines.flow.first
 
 @Composable
 fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val allAppsOpen = state.nav.overlay == Overlay.AllApps
 
-    val progress by animateFloatAsState(
-        targetValue = if (state.drawerOpen) 1f else 0f,
-        animationSpec = tween(durationMillis = 250),
-        label = "drawer",
-    )
-    var backProgress by remember { mutableFloatStateOf(0f) }
-
-    // 閉じる操作は BACK のみ(5.1)。予測型バックの押しっぱなしプレビューに追従し、キャンセルで元に戻す。
-    PredictiveBackHandler(enabled = state.drawerOpen) { events ->
-        try {
-            events.collect { backProgress = it.progress }
-            viewModel.closeDrawer()
-        } finally {
-            backProgress = 0f
+    // 全アプリ一覧との切り替えはクロスフェード(SPEC-v0.2 IX6・DR1): 開くのは約 180 ms、閉じるのは約 390 ms。
+    // ホームの内容は一覧が出るぶんだけ薄くなる。
+    // 一覧の最初のコンポーズは重く(実機の debug で約 200 ms)、アニメーションを状態の変化と同時に始めると、重いフレームの間に
+    // 時間だけが進んで、薄くなる途中が見えない 1 フレームの切り替わりになる。そこで、一覧を透明(進捗 0)で先に載せ、
+    // その重いフレームを済ませてから、アニメーションを始める。
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(allAppsOpen) {
+        if (allAppsOpen) {
+            withFrameNanos { }
+            withFrameNanos { }
+            progress.animateTo(1f, tween(durationMillis = 180))
+        } else {
+            progress.animateTo(0f, tween(durationMillis = 390))
         }
     }
+    val overlayMounted by remember { derivedStateOf { progress.value > 0f } }
 
-    // Home での BACK は何もしない(N5)。何も受けないと Home の Activity が終了して作り直されるため。
-    BackHandler(enabled = !state.drawerOpen) { }
+    // BACK(HM8・DR1): 一覧(と暫定の検索欄)が開いていれば閉じる。ホームでは何も起きない(N5)。
+    // 何も受けないと Home の Activity が終了して作り直されるため、ホームでも BackHandler で受ける。
+    // 索引に触れている間の BACK は無視する(状態機械が判断する)。
+    BackHandler(enabled = true) { viewModel.onBack() }
 
     // Home が前面に戻るたびに通知アクセスの有効状態を再評価する(F10)。
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshListenerEnabled() }
 
-    // ステータスバー・ナビバーのアイコンは、壁紙の上では明るい色。白背景のドロワー(v0.3。M7 で置き換える)が
-    // 開いている間だけ暗い色にする。
+    // ステータスバー・ナビバーのアイコンは、壁紙の上では明るい色。全アプリ一覧の背景は壁紙を暗くしたものなので、同じ。
+    // (v0.3 の白背景のドロワーは M7 でなくなった。)
     val activity = LocalActivity.current
     SideEffect {
         activity?.window?.let { w ->
             WindowInsetsControllerCompat(w, w.decorView).apply {
-                isAppearanceLightStatusBars = state.drawerOpen
-                isAppearanceLightNavigationBars = state.drawerOpen
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
             }
         }
     }
 
     // 壁紙を全面に透過して見せる(HM2)。背景は塗らない。
-    Box(
-        Modifier
-            .fillMaxSize()
-            // 2. Home 上の任意位置からの左フリック(縦スクロールとは向きで区別される)
-            .then(openDrawerOnLeftDrag(viewModel::openDrawer)),
-    ) {
+    Box(Modifier.fillMaxSize()) {
         // 画面全体が 1 本の縦リスト(HM1)。先頭要素の時計ブロックはステータスバーの下端から始まるので、
         // 上の余白はステータスバーの高さ。リストはバーの背後までスクロールする。
         val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         FavoritesList(
             state = state,
-            onLaunch = viewModel::launch,
+            onLaunch = { viewModel.launch(it) },
             onRemove = viewModel::removeFavorite,
             onAppInfo = viewModel::openAppInfo,
             onUninstall = viewModel::uninstall,
@@ -140,10 +143,32 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 top = topInset,
                 bottom = bottomInset,
             ),
-            modifier = Modifier.fillMaxSize().imePadding(),
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding()
+                // ModulateAlpha: 全面の透明度の変化で、オフスクリーンのバッファ(画面 1 枚ぶんの GPU メモリ)を作らない。
+                .graphicsLayer {
+                    alpha = 1f - progress.value
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                },
         )
 
-        // 上端 0〜105 dp のステータスバー用の暗いグラデーション(HM2)。タッチは受けない。
+        if (allAppsOpen || overlayMounted) {
+            AllAppsOverlay(
+                state = state,
+                progress = { progress.value },
+                onLaunch = { pkg, channel -> viewModel.launch(pkg, channel) },
+                onAddFavorite = viewModel::addFavorite,
+                onRemoveFavorite = viewModel::removeFavorite,
+                onAppInfo = viewModel::openAppInfo,
+                onUninstall = viewModel::uninstall,
+                onOpenSearch = viewModel::openSearch,
+                onQueryChange = viewModel::setQuery,
+                onSearch = viewModel::launchFirstMatch,
+            )
+        }
+
+        // 上端 0〜105 dp のステータスバー用の暗いグラデーション(HM2)。タッチは受けない。全アプリ一覧の上にも重ねる(一覧の見出しが、ステータスバーの時刻に重なって読めなくなるのを避ける)。
         Box(
             Modifier
                 .align(Alignment.TopCenter)
@@ -152,29 +177,16 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 .background(Brush.verticalGradient(listOf(HomeColors.StatusScrim, Color.Transparent))),
         )
 
-        // 1. 右端 24dp からの左スワイプ。ジェスチャーナビの戻ると競合するため除外領域を置く。
-        //    除外領域には高さ上限(200dp)があるので、画面中央付近のその範囲に収める。
-        Box(
-            Modifier
-                .align(Alignment.CenterEnd)
-                .width(24.dp)
-                .height(200.dp)
-                .systemGestureExclusion()
-                .then(openDrawerOnLeftDrag(viewModel::openDrawer)),
-        )
-
-        if (progress > 0f) {
-            DrawerOverlay(
-                state = state,
-                progress = progress,
-                backProgress = backProgress,
-                onQueryChange = viewModel::setQuery,
-                onSearch = viewModel::launchFirstMatch,
-                onLaunch = viewModel::launch,
-                onAddFavorite = viewModel::addFavorite,
-                onRemoveFavorite = viewModel::removeFavorite,
-                onAppInfo = viewModel::openAppInfo,
-                onUninstall = viewModel::uninstall,
+        // 右端の索引(IX1)。ホームにも全アプリ一覧にも同じ部品を出し、触れると一覧に切り替わる(IX6)。
+        // 一覧の検索欄(暫定)を開いている間は出さない(結果の一覧に見出しがないため)。
+        if (!state.searching) {
+            val symbols = remember(state.sections.keys) { IndexLayout.symbols(state.sections.keys) }
+            IndexWave(
+                symbols = symbols,
+                active = state.nav.touching,
+                onDown = viewModel::onIndexDown,
+                onMove = viewModel::onIndexMove,
+                onUp = viewModel::onIndexUp,
             )
         }
     }
@@ -205,22 +217,6 @@ private fun NotifAccessBand() {
     )
 }
 
-/** 左方向に一定距離ドラッグ、または速い左フリックで [onOpen] を呼ぶ。 */
-@Composable
-private fun openDrawerOnLeftDrag(onOpen: () -> Unit): Modifier {
-    val thresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
-    var total by remember { mutableFloatStateOf(0f) }
-    val dragState = rememberDraggableState { total += it }
-    return Modifier.draggable(
-        state = dragState,
-        orientation = Orientation.Horizontal,
-        onDragStarted = { total = 0f },
-        onDragStopped = { velocity ->
-            if (total < -thresholdPx || velocity < -FLICK_VELOCITY_PX) onOpen()
-        },
-    )
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FavoritesList(
@@ -239,7 +235,7 @@ private fun FavoritesList(
     modifier: Modifier = Modifier,
 ) {
     val favorites = state.favorites
-    val drawerOpen = state.drawerOpen
+    val overlayOpen = state.nav.overlay != Overlay.None
 
     val listState = rememberLazyListState()
     // 並べ替え中の表示順。DataStore 側(favorites)が変わったら作り直す。
@@ -253,7 +249,7 @@ private fun FavoritesList(
         dragDy = 0f
         working = favorites
     }
-    LaunchedEffect(drawerOpen) { if (drawerOpen) cancelReorder() }
+    LaunchedEffect(overlayOpen) { if (overlayOpen) cancelReorder() }
     LaunchedEffect(reorderPkg) {
         if (reorderPkg != null) {
             snapshotFlow { listState.isScrollInProgress }.first { it }
@@ -365,4 +361,3 @@ private fun FavoritesList(
     }
 }
 
-private const val FLICK_VELOCITY_PX = 800f
