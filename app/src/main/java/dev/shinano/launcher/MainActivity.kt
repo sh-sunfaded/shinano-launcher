@@ -4,6 +4,7 @@ import android.app.Activity
 import android.graphics.Color
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -15,6 +16,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.shinano.launcher.ui.WidgetEvent
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import dev.shinano.launcher.ui.HomeViewModel
 import dev.shinano.launcher.ui.HomeScreen
@@ -32,6 +35,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             LauncherTheme {
                 HomeScreen()
+            }
+        }
+        // 画面の向き(SPEC-v0.2 第4節・ST4): 既定は縦固定。設定 `Allow Home Screen Rotation` が ON になったら、回転を許す(即時)。
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        lifecycleScope.launch {
+            AppContainer.settingsRepository.settings.map { it.allowRotation }.distinctUntilChanged().collect { rotate ->
+                requestedOrientation = if (rotate) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
         }
         // ウィジェットの追加(PU4)で、システムの画面(バインドの確認ダイアログ・ウィジェットの設定画面)を開く。

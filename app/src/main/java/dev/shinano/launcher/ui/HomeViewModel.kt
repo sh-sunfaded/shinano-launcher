@@ -11,6 +11,8 @@ import dev.shinano.launcher.domain.AppGrouping
 import dev.shinano.launcher.domain.EditFavorites
 import dev.shinano.launcher.data.ShortcutEntry
 import dev.shinano.launcher.domain.PopupTarget
+import dev.shinano.launcher.domain.Settings
+import dev.shinano.launcher.domain.SuggestedApp
 import dev.shinano.launcher.domain.PopupConfig
 import dev.shinano.launcher.domain.PopupConfigs
 import dev.shinano.launcher.data.WidgetApp
@@ -54,6 +56,7 @@ class HomeViewModel : ViewModel() {
     private val shortcutRepo = AppContainer.shortcutRepository
     private val popupConfigs = AppContainer.popupConfigRepository
     private val widgetHost = AppContainer.widgetHost
+    private val settingsRepo = AppContainer.settingsRepository
 
     private val nav = MutableStateFlow(NavState())
     private val query = MutableStateFlow("")
@@ -107,20 +110,21 @@ class HomeViewModel : ViewModel() {
         val configs: Map<String, PopupConfig>,
         val editSubtitle: String?,
         val widgetApps: List<WidgetApp>,
+        val settings: Settings,
     )
 
     private val screenCore = combine(nav, query, usageSnapshot, hiddenApps.hidden, popupShortcuts) { n, q, u, h, sc ->
-        Screen(n, q, u, h, sc, emptyMap(), null, emptyList())
+        Screen(n, q, u, h, sc, emptyMap(), null, emptyList(), Settings())
     }
-    private val screen = combine(screenCore, popupConfigs.configs, editSubtitle, widgetApps) { s, c, sub, w ->
-        s.copy(configs = c, editSubtitle = sub, widgetApps = w)
+    private val screen = combine(screenCore, popupConfigs.configs, editSubtitle, widgetApps, settingsRepo.settings) { s, c, sub, w, st ->
+        s.copy(configs = c, editSubtitle = sub, widgetApps = w, settings = st)
     }
 
-    private val base: StateFlow<HomeUiState> = combine(apps.apps, apps.ready, favorites.favorites, screen) { all, ready, favs, (n, q, u, hidden, shortcuts, configs, editSub, widgetList) ->
+    private val base: StateFlow<HomeUiState> = combine(apps.apps, apps.ready, favorites.favorites, screen) { all, ready, favs, (n, q, u, hidden, shortcuts, configs, editSub, widgetList, settings) ->
         val byPkg = all.associateBy { it.packageName }
         val favEntries = favs.orEmpty().mapNotNull { byPkg[it] }
         // 全アプリ一覧・索引は、非表示のアプリを除く(DR4)。検索は、非表示のアプリも含めて、同じ並びで出す(LP6)。
-        val sections = AppGrouping.group(all.filter { it.packageName !in hidden }, u.home)
+        val sections = AppGrouping.group(all.filter { it.packageName !in hidden }, u.home.takeIf { settings.sortByUsage })
         HomeUiState(
             ready = ready && favs != null,
             favorites = favEntries,
@@ -130,7 +134,7 @@ class HomeViewModel : ViewModel() {
             popupShortcuts = if (n.popup != null) shortcuts else emptyList(),
             popupConfigs = configs,
             editPopup = if (n.overlay == Overlay.EditPopup || n.overlay == Overlay.SelectWidget) {
-                n.editPopupHost?.let { host -> PopupConfigs.buildEdit(host, all, configs[host] ?: PopupConfig(), hidden, u.home) }
+                n.editPopupHost?.let { host -> PopupConfigs.buildEdit(host, all, configs[host] ?: PopupConfig(), hidden, u.home.takeIf { settings.sortByUsage }) }
             } else {
                 null
             },
@@ -138,11 +142,18 @@ class HomeViewModel : ViewModel() {
             widgetApps = if (n.overlay == Overlay.SelectWidget) widgetList else emptyList(),
             allApps = all,
             hidden = hidden,
-            editFavorites = if (n.overlay == Overlay.EditFavorites) EditFavorites.build(all, favs.orEmpty(), hidden, u.home) else null,
+            settings = settings,
+            editFavorites = if (n.overlay == Overlay.EditFavorites) EditFavorites.build(all, favs.orEmpty(), hidden, u.home.takeIf { settings.sortByUsage }) else null,
             query = q,
             // 検索画面が開いているときだけ組み立てる。並びは全アプリ一覧と同じ順(SR4)。
             searchRows = if (n.overlay == Overlay.Search) {
-                SearchRows.build(AppGrouping.group(all, u.home).values.flatten(), q, u.search, u.lastSearch)
+                // `Smart Suggestions` が OFF のときは、入力が空のときの候補(`Last result`・`Frequently searched`)を出さない(SR6)。
+                SearchRows.build(
+                    AppGrouping.group(all, u.home.takeIf { settings.sortByUsage }).values.flatten(),
+                    q,
+                    if (settings.smartSuggestions) u.search else emptyMap(),
+                    if (settings.smartSuggestions) u.lastSearch else null,
+                )
             } else {
                 emptyList()
             },
@@ -150,13 +161,24 @@ class HomeViewModel : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     /** 通知の加工(お気に入りへの絞り込み)は UI が収集している間だけ行う(WhileSubscribed)。 */
-    val uiState: StateFlow<HomeUiState> = combine(base, notifs.state, notifs.listenerEnabled, replyStatus) { b, n, enabled, rs ->
+    val uiState: StateFlow<HomeUiState> = combine(base, notifs.state, notifs.listenerEnabled, replyStatus, usage.usage) { b, n, enabled, rs, usageData ->
         // 消えた通知の入力欄・送信状態は持ち越さない。
         val liveKeys = n.snapshots.values.flatMapTo(HashSet()) { list -> list.map { it.key } }
         drafts.keys.retainAll(liveKeys)
+        // NT4: 通知は、ホームに出ているアプリ(お気に入りと提案)の行にだけ出す。設定 `Home Screen Notifications` が OFF のときは出さない。
+        // HM6: お気に入りの末尾に出す提案アプリ(`Suggest Often-Used Apps` が ON のとき)。一覧の並びと違い、起動した直後から反映する
+        // (ホームの 1 行だけで、並びが入れ替わる心配がないため、最新の使用記録から選ぶ)。
+        val suggested = if (b.settings.suggestOftenUsed) {
+            val scores = UsageScore.snapshot(usageData.of(UsageChannel.HOME), System.currentTimeMillis())
+            SuggestedApp.pick(b.allApps, b.favoritePackages, b.hidden, scores)
+        } else {
+            null
+        }
+        val onHome = b.favoritePackages + listOfNotNull(suggested?.packageName)
         b.copy(
+            suggestedApp = suggested,
             listenerEnabled = enabled,
-            notifByPkg = n.snapshots.filterKeys { it in b.favoritePackages },
+            notifByPkg = if (b.settings.homeNotifications) n.snapshots.filterKeys { it in onHome } else emptyMap(),
             replyStatus = rs.filterKeys { it in liveKeys },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
@@ -190,7 +212,10 @@ class HomeViewModel : ViewModel() {
     fun openSearch() = applyNav { it.openSearch() }
 
     /** ホームの上スワイプ(GS4): ホームのときだけ検索画面を開く(一覧などが開いているときは何もしない)。 */
-    fun onSwipeUp() = applyNav { if (it.overlay == Overlay.None) it.openSearch() else it }
+    fun onSwipeUp() {
+        if (!settingsRepo.settings.value.swipeUpSmartSearch) return
+        applyNav { if (it.overlay == Overlay.None) it.openSearch() else it }
+    }
 
     /** 検索画面を閉じる(下スワイプ。SR7)。 */
     fun closeSearch() = applyNav { if (it.overlay == Overlay.Search) it.closeAll() else it }

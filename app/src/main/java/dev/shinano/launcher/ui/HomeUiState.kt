@@ -4,6 +4,7 @@ import dev.shinano.launcher.data.ShortcutEntry
 import dev.shinano.launcher.data.WidgetApp
 import dev.shinano.launcher.domain.EditPopupModel
 import dev.shinano.launcher.domain.PopupConfig
+import dev.shinano.launcher.domain.Settings
 import dev.shinano.launcher.domain.AppEntry
 import dev.shinano.launcher.domain.EditFavoritesModel
 import dev.shinano.launcher.domain.GroupedApps
@@ -34,6 +35,10 @@ data class HomeUiState(
     val editPopupShortcutsSubtitle: String? = null,
     /** `Select a widget` の一覧(その画面が開いているときだけ。PU4)。アプリ名の順。 */
     val widgetApps: List<WidgetApp> = emptyList(),
+    /** 設定の値(SPEC-v0.2 ST)。 */
+    val settings: Settings = Settings(),
+    /** 提案アプリ(HM6)。お気に入りの末尾に 1 件。なければ null。 */
+    val suggestedApp: AppEntry? = null,
     /** 端末の全アプリ(非表示を含む。長押しシートの対象を引くために使う)。 */
     val allApps: List<AppEntry> = emptyList(),
     /** 非表示にしたアプリ(全アプリ一覧・提案・編集画面の候補から外す。検索には出す。SPEC-v0.2 DR4)。 */

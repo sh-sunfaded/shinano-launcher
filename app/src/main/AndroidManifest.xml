@@ -36,6 +36,12 @@
             </intent-filter>
         </activity>
 
+        <!-- 設定画面(SPEC-v0.2 第4節・ST5)。長押しシートと全アプリ一覧の `○` セクションから開く。 -->
+        <activity
+            android:name=".settings.SettingsActivity"
+            android:exported="false"
+            android:label="@string/settings_label" />
+
         <!-- 通知アクセス用のリスナー。この形でないと設定画面に現れない(SPEC 第7節)。 -->
         <service
             android:name=".service.LauncherNotificationListener"

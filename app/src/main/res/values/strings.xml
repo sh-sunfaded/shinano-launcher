@@ -8,6 +8,7 @@
     <string name="search_frequent">Frequently searched</string>
     <string name="notif_listener_label">Shinano Launcher</string>
     <string name="notif_enable_band">通知を有効にする</string>
+    <string name="settings_label">Shinano settings</string>
     <string name="reply_hint">Reply</string>
     <string name="notif_dismiss">Dismiss</string>
     <string name="reply_send">送信</string>

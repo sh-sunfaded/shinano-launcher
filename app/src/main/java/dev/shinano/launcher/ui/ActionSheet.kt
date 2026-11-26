@@ -71,7 +71,7 @@ private enum class SheetIcon { Star, List, Info, Trash, EyeOff, Gear, Popup, Mor
  *   (カードの左から 16 dp)、ラベルはカードの左から 70 dp、約 16 sp。
  * - 内容: ①`Favorite`(全アプリ一覧の行で、お気に入りでないとき)または `Edit favorites` / `App info` / `Uninstall`
  *   (システムアプリは `Hide from app list`)②`Advanced`(展開式): `Edit <App> pop-up`(M12)/ `Hide from app list` ③`Shinano settings`(M13)。
- *   `Edit <App> pop-up` は `Edit <App> pop-up` 画面(M12)を開く。**`Shinano settings` は、行き先の画面が M13 なので、それまで押しても何も起きない。**
+ *   `Edit <App> pop-up` は `Edit <App> pop-up` 画面(M12)を開く。`Shinano settings` は設定画面(`SettingsActivity`。M13)を開く。
  */
 @Composable
 fun ActionSheet(
@@ -86,6 +86,7 @@ fun ActionSheet(
     onAppInfo: () -> Unit,
     onUninstall: () -> Unit,
     onHide: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     val statusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -169,7 +170,7 @@ fun ActionSheet(
                 }
                 // ③
                 Spacer(Modifier.height(GROUP_GAP - CARD_GAP * 2))
-                SheetCard(SheetIcon.Gear, stringResource(R.string.sheet_shinano_settings), onClick = { })
+                SheetCard(SheetIcon.Gear, stringResource(R.string.sheet_shinano_settings), onClick = onSettings)
             }
         }
     }

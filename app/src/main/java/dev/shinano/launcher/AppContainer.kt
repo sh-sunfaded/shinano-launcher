@@ -10,6 +10,7 @@ import dev.shinano.launcher.data.NotifBridge
 import dev.shinano.launcher.data.PopupConfigRepository
 import dev.shinano.launcher.data.WidgetHostController
 import dev.shinano.launcher.domain.PopupConfigs
+import dev.shinano.launcher.data.SettingsRepository
 import dev.shinano.launcher.data.ShortcutRepository
 import dev.shinano.launcher.data.UsageRepository
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +50,8 @@ object AppContainer {
         private set
     lateinit var widgetHost: WidgetHostController
         private set
+    lateinit var settingsRepository: SettingsRepository
+        private set
 
     val isInitialized: Boolean get() = initialized
 
@@ -64,6 +67,7 @@ object AppContainer {
         shortcutRepository = ShortcutRepository(context)
         popupConfigRepository = PopupConfigRepository(context, appScope)
         widgetHost = WidgetHostController(context)
+        settingsRepository = SettingsRepository(context, appScope)
         notifBridge = NotifBridge(context, appScope)
         notifBridge.refreshEnabled()
         appRepository.start(appScope)

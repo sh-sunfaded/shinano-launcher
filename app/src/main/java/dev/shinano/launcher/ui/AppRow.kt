@@ -1,6 +1,14 @@
 package dev.shinano.launcher.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import dev.shinano.launcher.domain.IconShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -11,13 +19,27 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.Dp
 import dev.shinano.launcher.AppContainer
 
-/** アイコン。キャッシュは 48dp 角のビットマップで、[size] に合わせて縮小して描く。 */
+/**
+ * アイコン。キャッシュは 48dp 角のビットマップで、[size] に合わせて縮小して描く。
+ * 設定 `アイコン形状`(ST3)に従う: `Default` はそのまま、`Circle` は円、`Rounded square` は角丸の四角に切り抜き、
+ * `Dots` はアイコンの代わりに小さな点(自前のマスク。素材は使わない)。
+ */
 @Composable
 internal fun AppIcon(packageName: String, size: Dp) {
+    val shape = LocalIconShape.current
     val bitmap by produceState<ImageBitmap?>(initialValue = null, packageName) {
         value = AppContainer.iconCache.get(packageName)
     }
-    Box(Modifier.size(size)) {
-        bitmap?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(size)) }
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        if (shape == IconShape.DOTS) {
+            Box(Modifier.size(size * 0.22f).clip(CircleShape).background(Color.White.copy(alpha = 0.92f)))
+        } else {
+            val clip = when (shape) {
+                IconShape.CIRCLE -> CircleShape
+                IconShape.ROUNDED_SQUARE -> RoundedCornerShape(size * 0.28f)
+                else -> RectangleShape
+            }
+            bitmap?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(size).clip(clip)) }
+        }
     }
 }

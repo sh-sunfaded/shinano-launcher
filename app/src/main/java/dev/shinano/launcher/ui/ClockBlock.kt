@@ -12,10 +12,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,10 +47,10 @@ import java.time.ZoneId
  * - 時計は約 48 sp(高さ 47.2 dp)、列の左端に置く。日付は約 16 sp(高さ 22.8 dp)で、時計の下 5.6 dp、列の左から 8 dp。
  * - 日付と時刻はロケール・システムの 12/24 時間設定に従う。1 分ごと、分の境目に合わせて更新する(画面が見えている間だけ)。
  * - 時計・日付のタップで `AlarmClock.ACTION_SHOW_ALARMS` を投げる。開けなければ何もしない。
- * - バッテリー残量(設定 `Show Battery Percentage`)は設定画面(M13)とともに実装する。
+ * - 設定 `Show Battery Percentage`(既定 OFF)が ON のとき、日付の右隣にバッテリー残量(`87%`)を出す(HM3)。
  */
 @Composable
-fun ClockBlock(modifier: Modifier = Modifier) {
+fun ClockBlock(modifier: Modifier = Modifier, showBattery: Boolean = false) {
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
@@ -74,6 +77,9 @@ fun ClockBlock(modifier: Modifier = Modifier) {
             Log.w("ClockBlock", "no activity for ACTION_SHOW_ALARMS", e)
         }
     }
+    // バッテリー残量(HM3)。ON のときだけ、残量の変化(`ACTION_BATTERY_CHANGED`)を受ける。
+    val battery = if (showBattery) batteryPercent() else null
+
     // 押下の見た目は付けない(Niagara の時計・日付にも押下表示は見えなかった)。
     val noIndication = remember { MutableInteractionSource() }
 
@@ -100,19 +106,46 @@ fun ClockBlock(modifier: Modifier = Modifier) {
             )
         }
         Spacer(Modifier.height(HomeMetrics.ClockDateGap))
-        BasicText(
-            text = ClockFormat.date(now, zone, datePattern, locale),
-            style = TextStyle(
-                color = HomeColors.Text,
-                fontSize = 16.sp,
-                lineHeight = 22.8.sp,
-                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-                shadow = HomeColors.TextShadow,
-            ),
-            maxLines = 1,
-            modifier = Modifier
-                .padding(start = HomeMetrics.DateStart)
-                .clickable(interactionSource = noIndication, indication = null, onClick = openClock),
+        val dateStyle = TextStyle(
+            color = HomeColors.Text,
+            fontSize = 16.sp,
+            lineHeight = 22.8.sp,
+            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+            shadow = HomeColors.TextShadow,
         )
+        Row {
+            BasicText(
+                text = ClockFormat.date(now, zone, datePattern, locale),
+                style = dateStyle,
+                maxLines = 1,
+                modifier = Modifier
+                    .padding(start = HomeMetrics.DateStart)
+                    .clickable(interactionSource = noIndication, indication = null, onClick = openClock),
+            )
+            if (battery != null) {
+                Spacer(Modifier.width(12.dp))
+                BasicText(text = "$battery%", style = dateStyle, maxLines = 1)
+            }
+        }
     }
+}
+
+/** 電池の残量(%)。`ACTION_BATTERY_CHANGED` は sticky なので、最初の値をすぐ読み、以降は変化を受ける。 */
+@Composable
+private fun batteryPercent(): Int? {
+    val context = LocalContext.current
+    var percent by remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+    androidx.compose.runtime.DisposableEffect(context) {
+        fun read(intent: Intent?) {
+            val level = intent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
+            if (level >= 0 && scale > 0) percent = (level * 100f / scale).toInt()
+        }
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, i: Intent) = read(i)
+        }
+        read(androidx.core.content.ContextCompat.registerReceiver(context, receiver, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED), androidx.core.content.ContextCompat.RECEIVER_EXPORTED))
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    return percent
 }

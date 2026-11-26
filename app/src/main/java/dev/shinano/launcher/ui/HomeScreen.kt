@@ -83,6 +83,7 @@ import dev.shinano.launcher.data.WidgetApp
 import dev.shinano.launcher.domain.SheetTarget
 import dev.shinano.launcher.data.StatusBarController
 import dev.shinano.launcher.domain.Overlay
+import dev.shinano.launcher.settings.SettingsActivity
 import kotlinx.coroutines.flow.first
 
 @Composable
@@ -248,6 +249,13 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         )
     }
 
+    // 設定(ST3・ST4): アイコンの形と、Shinano 自身の振動を、下のすべての部品に効かせる。
+    val settings = state.settings
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalIconShape provides settings.iconShape,
+        LocalHapticsEnabled provides settings.allowHaptics,
+        androidx.compose.ui.platform.LocalHapticFeedback provides if (settings.allowHaptics) androidx.compose.ui.platform.LocalHapticFeedback.current else NoHaptics,
+    ) {
     // 壁紙を全面に透過して見せる(HM2)。背景は塗らない。
     Box(Modifier.fillMaxSize()) {
         // 画面全体が 1 本の縦リスト(HM1)。先頭要素の時計ブロックはステータスバーの下端から始まるので、
@@ -291,6 +299,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 onLaunch = viewModel::launch,
                 onLongPress = { viewModel.openSheet(it, fromList = true) },
                 onOpenSearch = viewModel::openSearch,
+                onOpenSettings = { SettingsActivity.start(context) },
             )
         }
 
@@ -409,9 +418,11 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                     onAppInfo = { viewModel.openAppInfoAndClose(app.packageName) },
                     onUninstall = { viewModel.uninstallAndClose(app.packageName) },
                     onHide = { viewModel.hideApp(app.packageName) },
+                    onSettings = { SettingsActivity.start(context); viewModel.closeSheet() },
                 )
             }
         }
+    }
     }
 }
 
@@ -455,9 +466,9 @@ private fun FavoritesList(
 
     LazyColumn(state = listState, modifier = modifier, contentPadding = contentPadding) {
         // 先頭要素は時計ブロック(HM1)。スクロールで一緒に流れる。
-        item(key = "clock") { ClockBlock() }
-        // 通知アクセスが有効でない間は常に表示する(F10)。有効になれば消える。
-        if (state.ready && !state.listenerEnabled) item(key = "notif-band") { NotifAccessBand() }
+        item(key = "clock") { ClockBlock(showBattery = state.settings.showBattery) }
+        // 通知アクセスが有効でない間は表示する(F10。設定 `Home Screen Notifications` が OFF のときは出さない)。有効になれば消える。
+        if (state.ready && state.settings.homeNotifications && !state.listenerEnabled) item(key = "notif-band") { NotifAccessBand() }
         // お気に入りが 0 件のときの案内。観察待ち(A-05)の暫定として、時計ブロックのあとに 1 行(SPEC-v0.2 第10節)。
         if (state.ready && favorites.isEmpty()) {
             item(key = "empty") {
@@ -468,7 +479,7 @@ private fun FavoritesList(
                 )
             }
         }
-        items(favorites, key = { it.packageName }) { app ->
+        items(favorites + listOfNotNull(state.suggestedApp), key = { it.packageName }) { app ->
             val pkg = app.packageName
             val notifs = state.notifByPkg[pkg].orEmpty()
             Column(Modifier.animateItem().animateContentSize()) {

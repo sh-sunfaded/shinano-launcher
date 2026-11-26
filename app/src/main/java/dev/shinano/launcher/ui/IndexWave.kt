@@ -50,7 +50,7 @@ import kotlin.math.sin
  * - [active] が触れている記号(頂点)。頂点は指に連続追従せず、記号の中心に吸着して 1 つずつ移る(IX4)。
  *   離すと約 100 ms で波が戻る。ガイドの円は触れている間だけ出す(IX5)。
  * - ハプティクス: 記号が変わるたびに `CLOCK_TICK`、触れた瞬間と離した瞬間にも 1 回ずつ(IX9)。
- *   設定 `Allow Haptic Feedback` は M13 で入る(それまでは常に有効。システムのタッチ操作音設定に従う)。
+ *   設定 `Allow Haptic Feedback`(ST4)が OFF のときは出さない([LocalHapticsEnabled])。ON のときは、システムのタッチ操作の設定に従う。
  */
 @Composable
 fun IndexWave(
@@ -62,6 +62,7 @@ fun IndexWave(
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
+    val haptics by androidx.compose.runtime.rememberUpdatedState(LocalHapticsEnabled.current)
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
 
@@ -138,7 +139,7 @@ fun IndexWave(
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
                             var current = symbolAt(down.position.y)
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            if (haptics) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             latestDown(current)
                             while (true) {
                                 val change = awaitPointerEvent().changes.firstOrNull() ?: break
@@ -150,11 +151,11 @@ fun IndexWave(
                                 val s = symbolAt(change.position.y)
                                 if (s != current) {
                                     current = s
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    if (haptics) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     latestMove(s)
                                 }
                             }
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            if (haptics) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             latestUp()
                         }
                     },

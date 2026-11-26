@@ -97,6 +97,7 @@ fun AllAppsOverlay(
     onLaunch: (String) -> Unit,
     onLongPress: (String) -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val sections = state.sections
     val entries = remember(sections) {
@@ -169,7 +170,7 @@ fun AllAppsOverlay(
                     when (e) {
                         is Entry.Header -> SectionHeading(e.heading.toString(), dim)
                         is Entry.OwnHeader -> SectionHeading(stringResource(R.string.own_section_title), dim)
-                        is Entry.OwnItem -> OwnItem(dim)
+                        is Entry.OwnItem -> OwnItem(onOpenSettings, dim)
                         is Entry.App -> Box(dim) {
                             FavoriteRow(e.app, onClick = { onLaunch(e.app.packageName) }, onLongClick = { onLongPress(e.app.packageName) })
                         }
@@ -195,12 +196,12 @@ private fun SectionHeading(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Shinano のセクションの項目 `Shinano settings`(IX8)。設定画面(SettingsActivity)は M13 で入るので、それまでは何も起きない。
+ * Shinano のセクションの項目 `Shinano settings`(IX8)。押すと設定画面(`SettingsActivity`。ST5)を開く。
  * ラベルの位置は行と同じ(列の左から 70 dp)。アイコンは付けない。
  */
 @Composable
-private fun OwnItem(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(HomeMetrics.RowHeight).padding(start = HomeMetrics.RowLabelStart), contentAlignment = Alignment.CenterStart) {
+private fun OwnItem(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(HomeMetrics.RowHeight).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick).padding(start = HomeMetrics.RowLabelStart), contentAlignment = Alignment.CenterStart) {
         BasicText(
             text = stringResource(R.string.own_settings_item),
             style = TextStyle(color = HomeColors.Text, fontSize = 16.sp, shadow = HomeColors.TextShadow),
