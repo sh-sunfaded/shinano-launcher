@@ -1,6 +1,7 @@
 package dev.shinano.launcher.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NavStateTest {
@@ -168,4 +169,19 @@ class NavStateTest {
     @Test fun popup_closePopup_keepsTheRestOfTheState() {
         assertEquals(NavState(), NavState().openPopup(reddit).closePopup())
     }
+
+    // --- 返信に絞る(NT9) ---
+    @Test fun reply_startNeedsAPopup() = assertEquals(NavState(), NavState().startReply("k"))
+
+    @Test fun reply_backIsThreeStages_replyThenPopup() {
+        val replying = NavState().openPopup(reddit).startReply("k1")
+        assertEquals("k1", replying.popup?.replyKey)
+        // 1 回目(キーボードはシステムが閉じる)のあとの BACK: 通知の一覧に戻る(カードは残る)
+        val list = replying.back()
+        assertEquals(reddit, list.popup)
+        // もう 1 回: カードを閉じる
+        assertNull(list.back().popup)
+    }
+
+    @Test fun reply_homeKeyClosesEverything() = assertEquals(NavState(), NavState().openPopup(reddit).startReply("k").homeKey())
 }

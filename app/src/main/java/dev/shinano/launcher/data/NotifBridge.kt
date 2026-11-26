@@ -13,6 +13,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.os.BundleCompat
+import dev.shinano.launcher.domain.NotifAction
 import dev.shinano.launcher.domain.NotifRules
 import dev.shinano.launcher.domain.NotifState
 import dev.shinano.launcher.domain.RawNotif
@@ -36,6 +37,8 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
         class Connected(val active: List<StatusBarNotification>) : Event
         data object Disconnected : Event
         class SettingChecked(val enabled: Boolean) : Event
+        class Dismiss(val key: String) : Event
+        class DismissAll(val packageName: String) : Event
     }
 
     private val ownPackage = context.packageName
@@ -43,6 +46,9 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
 
     private val _state = MutableStateFlow(NotifState())
     val state: StateFlow<NotifState> = _state
+
+    /** 接続中のリスナー。通知の消去(NT7・NT8)に使う。切断されたら null。 */
+    @Volatile private var service: NotificationListenerService? = null
 
     private val _listenerEnabled = MutableStateFlow(false)
     val listenerEnabled: StateFlow<Boolean> = _listenerEnabled
@@ -63,8 +69,20 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
     // --- リスナーからの入口(binder スレッド。Channel に積むだけ) ---
     fun post(sbn: StatusBarNotification) { events.trySend(Event.Post(sbn)) }
     fun remove(sbn: StatusBarNotification) { events.trySend(Event.Remove(sbn)) }
-    fun connected(active: List<StatusBarNotification>) { events.trySend(Event.Connected(active)) }
-    fun disconnected() { events.trySend(Event.Disconnected) }
+    fun connected(service: NotificationListenerService, active: List<StatusBarNotification>) {
+        this.service = service
+        events.trySend(Event.Connected(active))
+    }
+    fun disconnected() {
+        service = null
+        events.trySend(Event.Disconnected)
+    }
+
+    /** NT7: カードの通知 1 件を消す(`cancelNotification`)。消えたことは `onNotificationRemoved` で状態に反映される。 */
+    fun dismiss(key: String) { events.trySend(Event.Dismiss(key)) }
+
+    /** NT7・NT8: そのアプリの通知を、グループの要約も含めてすべて消す(消せないもの = ongoing などは残る)。 */
+    fun dismissAll(packageName: String) { events.trySend(Event.DismissAll(packageName)) }
 
     /**
      * 設定上の通知アクセスの有効状態を再評価する(F10。Home が前面に戻るたびに呼ぶ)。
@@ -92,6 +110,11 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
                 if (isAccessGranted()) {
                     NotificationListenerService.requestRebind(ComponentName(context, LauncherNotificationListener::class.java))
                 }
+            }
+            is Event.Dismiss -> service?.cancelNotification(event.key)
+            is Event.DismissAll -> service?.let { svc ->
+                val keys = svc.activeNotifications.orEmpty().filter { it.packageName == event.packageName && it.isClearable }.map { it.key }
+                if (keys.isNotEmpty()) svc.cancelNotifications(keys.toTypedArray())
             }
             is Event.SettingChecked -> {
                 _listenerEnabled.value = event.enabled
@@ -123,7 +146,26 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
             text = text,
             contentIntent = n.contentIntent,
             replyTarget = replyTargetOf(n),
+            isConversation = extras.containsKey(Notification.EXTRA_MESSAGES),
+            largeIcon = n.getLargeIcon(),
+            actions = actionsOf(n),
         )
+    }
+
+    /** NT6: カードのボタンにする Action。返信用(自由入力の RemoteInput を持つもの)は `isReply`、それ以外の RemoteInput つきは出さない。 */
+    private fun actionsOf(n: Notification): List<NotifAction> {
+        val actions = n.actions ?: return emptyList()
+        val replyIndex = ReplyTarget.pickIndex(
+            actions.map { ReplyTarget.ActionInfo(it.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY, it.remoteInputs?.any { r -> r.allowFreeFormInput } == true) },
+        )
+        return actions.withIndex().mapNotNull { (i, a) ->
+            val title = a.title?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            when {
+                i == replyIndex -> NotifAction(title, null, isReply = true)
+                a.remoteInputs.isNullOrEmpty() -> NotifAction(title, a.actionIntent)
+                else -> null
+            }
+        }
     }
 
     /** 6.3 の 1: 返信に使う Action を選び、PendingIntent と RemoteInput を [ReplyTarget] にする。 */

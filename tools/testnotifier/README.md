@@ -12,5 +12,6 @@ Shinano Launcher のインライン返信(M4)を、**実在の会話に何も送
   - `ok`: 返信が `ReplyReceiver` に届く通知。`adb logcat -s ReplyTest` に `RECEIVED mode=ok text=[...]` が出る。
   - `fail`: PendingIntent を取り消し済みにした通知。返信は `CanceledException` で送れない(失敗時の確認)。
   - `long`: 長い本文の通知(3 行の省略記号の確認)。
+  - M11 用: `multi`(返信なしの通知 3 件・ボタン 2 つ)、`conv`(会話形式 2 件。`Reply` と `Mute chat`)、`conv1`(会話形式 1 件)、`group`(子 2 件+要約)、`clear`(このアプリの通知をすべて取り消す)。
   - 例: `adb shell am start -n dev.shinano.testnotifier/.MainActivity --es mode ok`
 - 確認が終わったらアンインストールする: `adb uninstall dev.shinano.testnotifier`

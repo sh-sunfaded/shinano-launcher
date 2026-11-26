@@ -25,8 +25,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import dev.shinano.launcher.domain.NotifSnapshot
-import dev.shinano.launcher.domain.ReplyStatus
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
@@ -201,6 +199,21 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         }
     }
 
+    val popupActions = remember(viewModel) {
+        PopupActions(
+            onClose = viewModel::closePopup,
+            onLaunchApp = { viewModel.uiState.value.nav.popup?.let { viewModel.launch(it.packageName) } },
+            onShortcut = viewModel::startShortcut,
+            onOpenNotification = viewModel::openNotification,
+            onDismiss = viewModel::dismissNotification,
+            onDismissAll = { viewModel.uiState.value.nav.popup?.let { viewModel.dismissAllNotifications(it.packageName) } },
+            onNotifAction = viewModel::runNotificationAction,
+            onStartReply = viewModel::startReply,
+            onSendReply = viewModel::sendReply,
+            onReplyEdited = viewModel::onReplyEdited,
+        )
+    }
+
     // 壁紙を全面に透過して見せる(HM2)。背景は塗らない。
     Box(Modifier.fillMaxSize()) {
         // 画面全体が 1 本の縦リスト(HM1)。先頭要素の時計ブロックはステータスバーの下端から始まるので、
@@ -213,11 +226,6 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             onLongPress = { viewModel.openSheet(it, fromList = false) },
             onSwipeRight = { pkg, yPx -> viewModel.openPopup(pkg, yPx / density.density) },
             onSwipeLeft = { viewModel.launch(it) },
-            onToggleExpanded = viewModel::toggleExpanded,
-            onOpenNotification = viewModel::openNotification,
-            draftFor = viewModel::draftFor,
-            onSendReply = viewModel::sendReply,
-            onReplyEdited = viewModel::onReplyEdited,
             contentPadding = PaddingValues(
                 start = HomeMetrics.ColumnStart,
                 end = HomeMetrics.ColumnEnd,
@@ -309,11 +317,12 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 PopupCard(
                     app = app,
                     target = t,
+                    notifs = state.notifByPkg[app.packageName].orEmpty(),
                     shortcuts = state.popupShortcuts,
+                    replyStatus = state.replyStatus,
+                    draftFor = viewModel::draftFor,
                     progress = { popupProgress.value },
-                    onClose = viewModel::closePopup,
-                    onLaunchApp = { viewModel.launch(app.packageName) },
-                    onShortcut = viewModel::startShortcut,
+                    actions = popupActions,
                 )
             }
         }
@@ -372,11 +381,6 @@ private fun FavoritesList(
     onLongPress: (String) -> Unit,
     onSwipeRight: (String, Float) -> Unit,
     onSwipeLeft: (String) -> Unit,
-    onToggleExpanded: (String) -> Unit,
-    onOpenNotification: (NotifSnapshot) -> Unit,
-    draftFor: (String) -> TextFieldState,
-    onSendReply: (NotifSnapshot) -> Unit,
-    onReplyEdited: (String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -410,25 +414,9 @@ private fun FavoritesList(
                     // 右スワイプでポップアップ(GS1)、左スワイプで起動(GS2)。
                     onSwipeRight = { y -> onSwipeRight(pkg, y) },
                     onSwipeLeft = { onSwipeLeft(pkg) },
-                    toggle = RowToggle(
-                        visible = notifs.isNotEmpty(),
-                        expanded = pkg in state.expanded,
-                        onClick = { onToggleExpanded(pkg) },
-                    ),
-                    badge = state.countByPkg[pkg] ?: 0,
+                    // 通知があれば、行が伸びて最新の 1 件を 3 段で出す(NT1)。展開ボタンはポップアップカードを開く(NT5)。
+                    notif = notifs.firstOrNull(),
                 )
-                if (pkg in state.expanded) {
-                    notifs.forEach { n ->
-                        NotifCard(
-                            notif = n,
-                            status = ReplyStatus.effective(state.replyStatus[n.key], n.postedAt),
-                            draft = if (n.replyTarget != null) draftFor(n.key) else null,
-                            onClick = { onOpenNotification(n) },
-                            onSend = { onSendReply(n) },
-                            onEdited = { onReplyEdited(n.key) },
-                        )
-                    }
-                }
             }
         }
     }

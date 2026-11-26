@@ -1,13 +1,24 @@
 package dev.shinano.launcher.domain
 
 import android.app.PendingIntent
+import android.graphics.drawable.Icon
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * 埋め込み通知の 1 件(SPEC 6.6)。返信可能な Action があれば [replyTarget] を作る。
- * [contentIntent] は framework の型だが、domain には保持だけで呼び出しはしない(JVM テスト可能)。
+ * 通知が持つアクションのボタン(SPEC-v0.2 NT6)。[isReply] は返信用の Action(NT9 で `Reply` ボタンになる)。
+ * [intent] は framework の型だが、domain には保持だけで呼び出しはしない(JVM テスト可能)。
+ */
+data class NotifAction(val title: String, val intent: PendingIntent?, val isReply: Boolean = false)
+
+/**
+ * 埋め込み通知の 1 件(SPEC 6.6、SPEC-v0.2 NT1〜NT10)。返信可能な Action があれば [replyTarget] を作る。
+ * [contentIntent]・[largeIcon] は framework の型だが、domain には保持だけで呼び出しはしない(JVM テスト可能)。
+ *
+ * @property isConversation 会話形式(MessagingStyle)。ホームの行で本文を最大 3 行にする(NT2)
+ * @property largeIcon カードに出す大きい画像(送信者の画像など)。なければアプリのアイコンを使う
+ * @property actions カードのボタンにする Action(返信用を含む。NT6)
  */
 data class NotifSnapshot(
     val key: String,
@@ -17,6 +28,9 @@ data class NotifSnapshot(
     val postedAt: Long,
     val replyTarget: ReplyTarget? = null,
     val contentIntent: PendingIntent? = null,
+    val isConversation: Boolean = false,
+    val largeIcon: Icon? = null,
+    val actions: List<NotifAction> = emptyList(),
 )
 
 /** StatusBarNotification から必要な値だけを取り出したもの。取り出しは data 層(NotifBridge)の責務。 */
@@ -30,6 +44,9 @@ data class RawNotif(
     val text: String?,
     val contentIntent: PendingIntent? = null,
     val replyTarget: ReplyTarget? = null,
+    val isConversation: Boolean = false,
+    val largeIcon: Icon? = null,
+    val actions: List<NotifAction> = emptyList(),
 )
 
 /**
@@ -84,6 +101,9 @@ object NotifRules {
             postedAt = raw.postedAt,
             replyTarget = raw.replyTarget,
             contentIntent = raw.contentIntent,
+            isConversation = raw.isConversation,
+            largeIcon = raw.largeIcon,
+            actions = raw.actions,
         )
 
         // 新しい通知を先頭に置いてから投稿時刻の降順に並べる(安定ソートなので同時刻は新着が先)。
@@ -127,6 +147,24 @@ object NotifFormat {
         return if (posted.toLocalDate() == today) timeOnly.format(posted) else withDate.format(posted)
     }
 
-    /** 件数バッジ: 99 を超えたら `99+`(S4)。 */
-    fun badge(count: Int): String = if (count > 99) "99+" else count.toString()
+    /**
+     * 経過時間の短い形(NT3): 1 分未満は `now`、`30m`、`2h`、24 時間以上は `1d`(待。観察は `21h` まで)。区切りの「 · 」は呼び出し側で付ける。
+     */
+    fun age(postedAt: Long, now: Long): String {
+        val minutes = ((now - postedAt).coerceAtLeast(0L)) / 60_000L
+        return when {
+            minutes < 1 -> "now"
+            minutes < 60 -> "${minutes}m"
+            minutes < 24 * 60 -> "${minutes / 60}h"
+            else -> "${minutes / (24 * 60)}d"
+        }
+    }
+}
+
+/** NT7: カード内の通知を左右にスワイプして消す距離。観察は「40 dp では戻り 80 dp で消える」(待。暫定は 60 dp)。 */
+object NotifSwipe {
+    const val DISMISS_DP = 60f
+
+    /** 離した位置が、左右どちらかにしきい値以上なら消す。 */
+    fun shouldDismiss(offsetDp: Float): Boolean = kotlin.math.abs(offsetDp) >= DISMISS_DP
 }

@@ -15,6 +15,11 @@ import android.os.Bundle;
  * --es mode ok    : 返信が ReplyReceiver に届く通知
  * --es mode fail  : PendingIntent を取り消し済みにした通知(送信が失敗する)
  * --es mode long  : 長い本文つきの通知(3 行の省略記号の確認)
+ * --es mode multi : 返信なしの通知 3 件(新しい順・ボタン 2 つ・消去の確認。M11)
+ * --es mode conv  : 会話形式(MessagingStyle)の通知 2 件(Reply と Mute chat のボタン。M11)
+ * --es mode conv1 : 会話形式の通知 1 件(入力欄が最初から出る。M11)
+ * --es mode group : 子の通知 2 件+グループの要約 1 件(最後の 1 件を消すと要約も消える。M11)
+ * --es mode clear : このアプリの通知をすべて取り消す
  */
 public class MainActivity extends Activity {
     @Override
@@ -24,6 +29,11 @@ public class MainActivity extends Activity {
         if (mode == null) mode = "ok";
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("t", "test", NotificationManager.IMPORTANCE_DEFAULT));
+
+        if (postM11(nm, mode)) {
+            finish();
+            return;
+        }
 
         int id = "fail".equals(mode) ? 2 : "long".equals(mode) ? 3 : 1;
         Intent reply = new Intent(this, ReplyReceiver.class).putExtra("mode", mode);
@@ -51,5 +61,67 @@ public class MainActivity extends Activity {
             if ("fail".equals(mode)) replyPi.cancel(); // 通知は残るが、送信は CanceledException になる
         }
         finish();
+    }
+
+    private PendingIntent contentFor(int id) {
+        return PendingIntent.getActivity(this, 100 + id, new Intent(this, MainActivity.class).putExtra("mode", "none"), PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private Notification.Action reply(int id, String label) {
+        Intent ri = new Intent(this, ReplyReceiver.class).putExtra("mode", "conv" + id);
+        PendingIntent pi = PendingIntent.getBroadcast(this, id, ri, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Action.Builder(Icon.createWithResource(this, android.R.drawable.ic_menu_send), label, pi)
+                .addRemoteInput(new RemoteInput.Builder("reply").setLabel(label).build())
+                .setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY).build();
+    }
+
+    private Notification.Action plain(int id, String label) {
+        Intent i = new Intent(this, ReplyReceiver.class).putExtra("mode", "action-" + label);
+        PendingIntent pi = PendingIntent.getBroadcast(this, 1000 + id, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Action.Builder(Icon.createWithResource(this, android.R.drawable.ic_menu_info_details), label, pi).build();
+    }
+
+    /** M11 用の通知。処理したら true。 */
+    private boolean postM11(NotificationManager nm, String mode) {
+        if ("clear".equals(mode)) {
+            nm.cancelAll();
+            return true;
+        }
+        if ("multi".equals(mode)) {
+            for (int i = 1; i <= 3; i++) {
+                nm.notify(10 + i, new Notification.Builder(this, "t").setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle("Topic " + i).setContentText("Post number " + i + " in a community you follow")
+                        .setStyle(new Notification.BigTextStyle().bigText("Post number " + i + " in a community you follow"))
+                        .setContentIntent(contentFor(10 + i)).setAutoCancel(true)
+                        .addAction(plain(10 + i, "Go to Community")).addAction(plain(10 + i, "Mute Community")).build());
+                try { Thread.sleep(300); } catch (InterruptedException ignored) { }
+            }
+            return true;
+        }
+        if ("conv".equals(mode) || "conv1".equals(mode)) {
+            int count = "conv".equals(mode) ? 2 : 1;
+            for (int i = 1; i <= count; i++) {
+                android.app.Person p = new android.app.Person.Builder().setName("Friend " + i).build();
+                Notification.MessagingStyle ms = new Notification.MessagingStyle(new android.app.Person.Builder().setName("Me").build())
+                        .addMessage("First message from friend " + i, System.currentTimeMillis() - 5000, p)
+                        .addMessage("Are you free tonight? This is a longer message to check how many lines are used.", System.currentTimeMillis(), p);
+                nm.notify(20 + i, new Notification.Builder(this, "t").setSmallIcon(android.R.drawable.ic_dialog_email)
+                        .setStyle(ms).setContentIntent(contentFor(20 + i)).setAutoCancel(true)
+                        .addAction(reply(20 + i, "Reply")).addAction(plain(20 + i, "Mute chat")).build());
+                try { Thread.sleep(300); } catch (InterruptedException ignored) { }
+            }
+            return true;
+        }
+        if ("group".equals(mode)) {
+            for (int i = 1; i <= 2; i++) {
+                nm.notify(30 + i, new Notification.Builder(this, "t").setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle("Group child " + i).setContentText("Child body " + i).setGroup("g1")
+                        .setContentIntent(contentFor(30 + i)).build());
+            }
+            nm.notify(39, new Notification.Builder(this, "t").setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle("Group summary").setContentText("2 new").setGroup("g1").setGroupSummary(true).build());
+            return true;
+        }
+        return false;
     }
 }

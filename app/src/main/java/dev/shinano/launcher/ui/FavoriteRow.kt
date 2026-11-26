@@ -6,9 +6,10 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
@@ -33,13 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.shinano.launcher.domain.AppEntry
 import dev.shinano.launcher.domain.NotifFormat
+import dev.shinano.launcher.domain.NotifSnapshot
 import dev.shinano.launcher.ui.theme.HomeColors
-
-/**
- * 行の右端の開閉ボタン(v0.3 F8)。[visible] が false の間は何も描かず、押せない。
- * v0.2 の通知(NT5。展開ボタン `>` とポップアップカード)は M11 で置き換える。それまでの暫定で右端に置く。
- */
-class RowToggle(val visible: Boolean, val expanded: Boolean, val onClick: () -> Unit)
 
 /**
  * ホームのお気に入りの行(SPEC-v0.2 HM4・HM5)。
@@ -50,6 +46,10 @@ class RowToggle(val visible: Boolean, val expanded: Boolean, val onClick: () -> 
  * - 右スワイプ([onSwipeRight]。GS1: ポップアップ)・左スワイプ([onSwipeLeft]。GS2: 起動)。しきい値([HomeMetrics.RowSwipeThreshold])
  *   に達した時点で、指を離さなくても 1 回だけ呼ぶ。縦スクロールとは、最初の動きの向きで取り合わない。
  *   [onSwipeRight] には、この行の縦の中央の y(px。ウィンドウの座標)を渡す(カードの位置を決めるため)。
+ * - 通知があるとき([notif]。NT1): 行が縦に伸び、アイコンは縦中央、テキストは 3 段(上端から 8 dp): ① `アプリ名 · 経過時間`(16 sp)
+ *   ② 送信者/タイトル(14 sp)③ 本文(14 sp。通常は 1 行、会話形式は最大 3 行)。最新の 1 件だけ。件数バッジは出さない。
+ *   高さは本文 1 行で 80.4 dp、3 行で 126 dp。右端に展開ボタン `>`(NT5。48 × 48 dp)があり、押すとポップアップカードを開く
+ *   (右スワイプと同じ。[onSwipeRight] を呼ぶ)。
  * - 長押し(約 400 ms で確定)で [onLongClick] を呼ぶ。確定の振動(`LONG_PRESS`)は `combinedClickable` が出す。
  *   ホームの行も全アプリ一覧の行も、長押しはボトムシート(LP1)を開く。
  */
@@ -62,8 +62,7 @@ fun FavoriteRow(
     modifier: Modifier = Modifier,
     onSwipeRight: ((anchorCenterPx: Float) -> Unit)? = null,
     onSwipeLeft: (() -> Unit)? = null,
-    toggle: RowToggle? = null,
-    badge: Int = 0,
+    notif: NotifSnapshot? = null,
 ) {
     val noIndication = remember { MutableInteractionSource() }
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -74,7 +73,7 @@ fun FavoriteRow(
             modifier = Modifier
                 .onGloballyPositioned { coords = it }
                 .fillMaxWidth()
-                .height(HomeMetrics.RowHeight)
+                .heightIn(min = HomeMetrics.RowHeight)
                 // 押下の波紋とハイライト(HM5・LP1)。
                 .pressHighlight()
                 .combinedClickable(
@@ -112,40 +111,68 @@ fun FavoriteRow(
         ) {
             AppIcon(app.packageName, HomeMetrics.RowIconSize)
             Spacer(Modifier.width(HomeMetrics.RowIconLabelGap))
-            BasicText(
-                text = app.label,
-                style = TextStyle(
-                    color = HomeColors.Text,
-                    fontSize = 16.sp,
-                    lineHeight = 22.8.sp,
-                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-                    shadow = HomeColors.TextShadow,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (badge > 0) {
-                Spacer(Modifier.width(8.dp))
+            if (notif == null) {
                 BasicText(
-                    text = NotifFormat.badge(badge),
-                    style = TextStyle(color = HomeColors.SubText, fontSize = 14.sp, shadow = HomeColors.TextShadow),
+                    text = app.label,
+                    style = LabelStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-            }
-            if (toggle != null && toggle.visible) {
+            } else {
+                val age = remember(notif.postedAt) { NotifFormat.age(notif.postedAt, System.currentTimeMillis()) }
+                Column(Modifier.weight(1f).padding(top = NotifTextTop, bottom = NotifTextBottom)) {
+                    BasicText(text = "${app.label} · $age", style = LabelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!notif.title.isNullOrBlank()) {
+                        BasicText(
+                            text = notif.title,
+                            style = SubStyle.copy(lineHeight = 20.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (!notif.text.isNullOrBlank()) {
+                        BasicText(
+                            text = notif.text,
+                            style = SubStyle.copy(lineHeight = 22.8.sp),
+                            // NT2: 通常の通知は 1 行、会話形式は最大 3 行。
+                            maxLines = if (notif.isConversation) 3 else 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                // NT5: 展開ボタン `>`(48 × 48 dp)。ポップアップカードを開く。
                 Box(
                     Modifier
-                        .width(48.dp)
-                        .fillMaxHeight()
-                        .clickable(interactionSource = noIndication, indication = null, onClick = toggle.onClick),
+                        .size(48.dp)
+                        .clickable(interactionSource = noIndication, indication = null) {
+                            val c = coords
+                            onSwipeRight?.invoke(if (c != null) c.positionInRoot().y + c.size.height / 2f else 0f)
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
-                    BasicText(
-                        text = if (toggle.expanded) "▼" else "▶",
-                        style = TextStyle(color = HomeColors.SubText, fontSize = 14.sp, shadow = HomeColors.TextShadow),
-                    )
+                    BasicText(text = ">", style = TextStyle(color = HomeColors.Text, fontSize = 20.sp, shadow = HomeColors.TextShadow))
                 }
             }
         }
     }
 }
+
+/** NT1: 通知のある行のテキスト: 上端から 8 dp、下は 6.8 dp(本文 1 行で 80.4 dp、3 行で 126 dp になる)。 */
+private val NotifTextTop = 8.dp
+private val NotifTextBottom = 6.8.dp
+
+private val LabelStyle = TextStyle(
+    color = HomeColors.Text,
+    fontSize = 16.sp,
+    lineHeight = 22.8.sp,
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+    shadow = HomeColors.TextShadow,
+)
+
+private val SubStyle = TextStyle(
+    color = HomeColors.Text,
+    fontSize = 14.sp,
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+    shadow = HomeColors.TextShadow,
+)

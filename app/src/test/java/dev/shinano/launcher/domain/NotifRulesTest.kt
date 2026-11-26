@@ -150,9 +150,45 @@ class NotifRulesTest {
     @Test fun postedAt_otherDay_hasDate_and24h() =
         assertEquals("11/24 21:05", NotifFormat.postedAt(ms(2026, 11, 24, 21, 5), ms(2026, 11, 25, 8, 0), zone))
 
-    @Test fun badge_capsAt99Plus() {
-        assertEquals("1", NotifFormat.badge(1))
-        assertEquals("99", NotifFormat.badge(99))
-        assertEquals("99+", NotifFormat.badge(100))
+    // --- 経過時間(NT3) ---
+    private val t0 = 1_000_000_000L
+    private fun ago(minutes: Long) = NotifFormat.age(t0 - minutes * 60_000L, t0)
+
+    @Test fun age_underAMinute_isNow() {
+        assertEquals("now", NotifFormat.age(t0, t0))
+        assertEquals("now", NotifFormat.age(t0 - 59_000L, t0))
+    }
+
+    @Test fun age_minutes_hours_days() {
+        assertEquals("1m", ago(1))
+        assertEquals("30m", ago(30))
+        assertEquals("59m", ago(59))
+        assertEquals("1h", ago(60))
+        assertEquals("2h", ago(125))
+        assertEquals("13h", ago(13 * 60L))
+        assertEquals("23h", ago(23 * 60L + 59))
+        assertEquals("1d", ago(24 * 60L))
+        assertEquals("2d", ago(50 * 60L))
+    }
+
+    @Test fun age_futureTimestamp_isNow() = assertEquals("now", NotifFormat.age(t0 + 5 * 60_000L, t0))
+
+    // --- 消去のスワイプ(NT7) ---
+    @Test fun swipe_belowThreshold_returns_atOrAbove_dismisses_bothDirections() {
+        assertFalse(NotifSwipe.shouldDismiss(0f))
+        assertFalse(NotifSwipe.shouldDismiss(40f))
+        assertFalse(NotifSwipe.shouldDismiss(-59.9f))
+        assertTrue(NotifSwipe.shouldDismiss(60f))
+        assertTrue(NotifSwipe.shouldDismiss(80f))
+        assertTrue(NotifSwipe.shouldDismiss(-80f))
+    }
+
+    // --- 新しい項目は取り込みで保たれる ---
+    @Test fun post_keepsConversationFlagAndActions() {
+        val actions = listOf(NotifAction("Mute chat", null), NotifAction("Reply", null, isReply = true))
+        val s = NotifRules.post(NotifState(), raw("a").copy(isConversation = true, actions = actions), own)
+        val snap = s.snapshots.getValue("com.mail").single()
+        assertTrue(snap.isConversation)
+        assertEquals(actions, snap.actions)
     }
 }

@@ -19,6 +19,7 @@ import dev.shinano.launcher.domain.SearchRow
 import dev.shinano.launcher.domain.SearchRows
 import dev.shinano.launcher.domain.UsageChannel
 import dev.shinano.launcher.domain.UsageScore
+import dev.shinano.launcher.domain.NotifAction
 import dev.shinano.launcher.domain.NotifSnapshot
 import dev.shinano.launcher.domain.ReplyStatus
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +41,6 @@ class HomeViewModel : ViewModel() {
 
     private val nav = MutableStateFlow(NavState())
     private val query = MutableStateFlow("")
-    private val expanded = MutableStateFlow<Set<String>>(emptySet())
     private val popupShortcuts = MutableStateFlow<List<ShortcutEntry>>(emptyList())
     private val replyStatus = MutableStateFlow<Map<String, ReplyStatus>>(emptyMap())
 
@@ -107,15 +107,13 @@ class HomeViewModel : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     /** 通知の加工(お気に入りへの絞り込み)は UI が収集している間だけ行う(WhileSubscribed)。 */
-    val uiState: StateFlow<HomeUiState> = combine(base, notifs.state, notifs.listenerEnabled, expanded, replyStatus) { b, n, enabled, exp, rs ->
+    val uiState: StateFlow<HomeUiState> = combine(base, notifs.state, notifs.listenerEnabled, replyStatus) { b, n, enabled, rs ->
         // 消えた通知の入力欄・送信状態は持ち越さない。
         val liveKeys = n.snapshots.values.flatMapTo(HashSet()) { list -> list.map { it.key } }
         drafts.keys.retainAll(liveKeys)
         b.copy(
             listenerEnabled = enabled,
             notifByPkg = n.snapshots.filterKeys { it in b.favoritePackages },
-            countByPkg = n.countByPackage.filterKeys { it in b.favoritePackages },
-            expanded = exp,
             replyStatus = rs.filterKeys { it in liveKeys },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
@@ -267,12 +265,10 @@ class HomeViewModel : ViewModel() {
         viewModelScope.launch { favorites.setOrder(order) }
     }
 
-    /** 開閉ボタン: 埋め込み通知の展開/折りたたみ(F8)。 */
-    fun toggleExpanded(packageName: String) {
-        expanded.update { if (packageName in it) it - packageName else it + packageName }
-    }
-
-    /** 通知本文のタップ: contentIntent を送る。なければ(または送れなければ)当該アプリを起動する(F8)。 */
+    /**
+     * 通知本文のタップ(NT10): contentIntent を送る。なければ(または送れなければ)当該アプリを起動する。
+     * 通知を消すのは通知の側の `autoCancel` に任せ、Shinano は消さない。**ポップアップカードは閉じない**(戻ってもカードが開いたまま)。
+     */
     fun openNotification(n: NotifSnapshot) {
         val intent = n.contentIntent
         if (intent != null) {
@@ -286,6 +282,41 @@ class HomeViewModel : ViewModel() {
             }
         }
         apps.launch(n.packageName)
+    }
+
+    /**
+     * 通知 1 件を消す(NT7)。そのアプリの通知の最後の 1 件なら、グループの要約も含めてすべて消し、カードを閉じる。
+     * 消えた通知の入力欄・送信状態は、通知が消えたとき(`uiState` の加工)に捨てられる。
+     */
+    fun dismissNotification(n: NotifSnapshot) {
+        val remaining = uiState.value.notifByPkg[n.packageName].orEmpty().count { it.key != n.key }
+        if (remaining == 0) {
+            notifs.dismissAll(n.packageName)
+            closePopup()
+        } else {
+            notifs.dismiss(n.key)
+        }
+    }
+
+    /** `すべて消去`(NT8): そのアプリの通知を要約も含めてすべて消し、カードを閉じる。確認はしない。 */
+    fun dismissAllNotifications(packageName: String) {
+        notifs.dismissAll(packageName)
+        closePopup()
+    }
+
+    /** カードの `Reply` ボタン(NT9): その 1 件に絞って入力欄を出す。 */
+    fun startReply(key: String) = applyNav { it.startReply(key) }
+
+    /** カードの通知のアクションのボタン(NT6): 通知が持つ PendingIntent を送る。カードは閉じない。 */
+    fun runNotificationAction(action: NotifAction) {
+        val intent = action.intent ?: return
+        try {
+            intent.send()
+        } catch (e: PendingIntent.CanceledException) {
+            Log.w(TAG, "action canceled", e)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "action failed", e)
+        }
     }
 
     /** 通知の返信入力欄の状態。 */

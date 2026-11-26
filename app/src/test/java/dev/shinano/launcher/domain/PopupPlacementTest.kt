@@ -56,4 +56,22 @@ class PopupPlacementTest {
         assertEquals(352f, PopupPlacement.WIDTH, 0.01f)
         assertEquals(432f - 40f, PopupPlacement.LEFT + PopupPlacement.WIDTH, 0.01f) // 右端は x=392(画面の右から 40 dp)
     }
+
+    @Test fun notificationHeight_matchesObservedE02() {
+        // 観察 E-02: 本文 1 行+ボタンで 142 dp、2 行+ボタンで 164 dp
+        assertEquals(142f, PopupPlacement.notificationHeight(1, hasButtons = true), 0.01f)
+        assertEquals(164f, PopupPlacement.notificationHeight(2, hasButtons = true), 0.01f)
+        assertEquals(98f, PopupPlacement.notificationHeight(1, hasButtons = false), 0.01f)
+    }
+
+    @Test fun topAboveKeyboard_bottomEdgeIs16dpAboveTheKeyboard() {
+        // NT9: カードの下端 = キーボードの上端の 16 dp 上
+        val height = 240f
+        val top = PopupPlacement.topAboveKeyboard(height, 960f, 300f)
+        assertEquals(404f, top, 0.01f)
+        assertEquals(960f - 300f - 16f, top + height, 0.01f)
+    }
+
+    @Test fun topAboveKeyboard_neverGoesAboveTheScreen() =
+        assertEquals(0f, PopupPlacement.topAboveKeyboard(900f, 960f, 300f), 0.01f)
 }

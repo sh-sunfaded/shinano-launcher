@@ -25,7 +25,7 @@ class LauncherNotificationListener : NotificationListenerService() {
             Log.w(TAG, "getActiveNotifications failed", e)
             emptyList()
         }
-        AppContainer.notifBridge.connected(active)
+        AppContainer.notifBridge.connected(this, active)
     }
 
     override fun onListenerDisconnected() {

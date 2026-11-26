@@ -20,9 +20,34 @@ object PopupPlacement {
     const val LEFT = 40f
     const val WIDTH = 352f
 
-    /** ショートカットが [shortcutCount] 件のときの、カードの高さ(上限つき)。M11・M12 で通知・アプリ・ウィジェットの高さを足す。 */
+    /** NT6: 通知 1 件の中身(上の余白 16、画像の段 38、間 8、本文 1 行 22、ボタンの前の間 12、ボタン 32、下の余白 14)。 */
+    const val NOTIF_TOP = 16f
+    const val NOTIF_IMAGE = 38f
+    const val NOTIF_GAP = 8f
+    const val NOTIF_LINE = 22f
+    const val NOTIF_BUTTON_GAP = 12f
+    const val NOTIF_BUTTON = 32f
+    const val NOTIF_BOTTOM = 14f
+
+    /** NT9: 返信の入力欄の高さと、キーボードの上端から入力欄の下端までの間。 */
+    const val REPLY_HEIGHT = 48f
+    const val KEYBOARD_GAP = 16f
+
+    /** ショートカットが [shortcutCount] 件のときの、カードの高さ(上限つき)。 */
     fun height(shortcutCount: Int): Float =
         (HEADER + shortcutCount * SHORTCUT_PITCH + PADDING).coerceAtMost(MAX_HEIGHT)
+
+    /** 通知 1 件の高さ(NT6): 本文 [bodyLines] 行(1〜2)で、ボタンがあれば足す。本文 1 行+ボタンで 142、2 行+ボタンで 164。 */
+    fun notificationHeight(bodyLines: Int, hasButtons: Boolean): Float =
+        NOTIF_TOP + NOTIF_IMAGE + NOTIF_GAP + NOTIF_LINE * bodyLines + NOTIF_BOTTOM +
+            if (hasButtons) NOTIF_BUTTON_GAP + NOTIF_BUTTON else 0f
+
+    /**
+     * キーボードが出ているとき(NT9)のカードの上端の y。**カードの下端がキーボードの上端の [KEYBOARD_GAP] 上**に来るよう上へ移る。
+     * [keyboardHeight] は画面の下端からキーボードの上端まで。
+     */
+    fun topAboveKeyboard(height: Float, screenHeight: Float, keyboardHeight: Float): Float =
+        (screenHeight - keyboardHeight - KEYBOARD_GAP - height).coerceAtLeast(0f)
 
     /** カードの上端の y。[anchorCenter] は押した行の縦の中央の y。 */
     fun top(anchorCenter: Float, height: Float, screenHeight: Float): Float {

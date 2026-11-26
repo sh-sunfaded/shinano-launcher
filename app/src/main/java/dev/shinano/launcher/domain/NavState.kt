@@ -5,9 +5,9 @@ enum class Overlay { None, AllApps, Search, EditFavorites }
 
 /**
  * 開いているポップアップカード(SPEC-v0.2 PU1)。[anchorCenter] は押した行の縦の中央の y(dp)。
- * カードの位置は、この y から [PopupPlacement] で決める。
+ * カードの位置は、この y から [PopupPlacement] で決める。[replyKey] は、返信の入力欄に絞っている通知の key(NT9。なければ一覧)。
  */
-data class PopupTarget(val packageName: String, val anchorCenter: Float)
+data class PopupTarget(val packageName: String, val anchorCenter: Float, val replyKey: String? = null)
 
 /**
  * 開いている長押しシート(SPEC-v0.2 LP1)。ホームの行([fromList] = false。LP3)と、全アプリ一覧の行(true。LP4)で
@@ -60,6 +60,8 @@ data class NavState(
     fun back(): NavState = when {
         index is IndexPhase.Touching -> this
         sheet != null -> copy(sheet = null)
+        // 返信に絞っているときは、まず通知の一覧に戻る(NT9 の BACK の 2 段目。1 段目のキーボードはシステムが閉じる)。
+        popup?.replyKey != null -> copy(popup = popup.copy(replyKey = null))
         popup != null -> copy(popup = null)
         overlay != Overlay.None -> NavState()
         else -> this
@@ -76,6 +78,9 @@ data class NavState(
         if (overlay != Overlay.None || sheet != null || popup != null || index !is IndexPhase.Idle) this else copy(popup = target)
 
     fun closePopup(): NavState = copy(popup = null)
+
+    /** カードの `Reply` ボタン(NT9): その 1 件に絞って入力欄を出す。 */
+    fun startReply(key: String): NavState = if (popup == null) this else copy(popup = popup.copy(replyKey = key))
 
     /** `Edit favorites` 画面(LP5)を開く。シートも下の一覧も閉じる。 */
     fun openEditFavorites(): NavState = NavState(Overlay.EditFavorites)
