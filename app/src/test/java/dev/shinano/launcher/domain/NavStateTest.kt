@@ -66,4 +66,26 @@ class NavStateTest {
         val b = NavState().indexDown(a).indexUp()
         assertEquals(b, b.indexUp())
     }
+
+    @Test fun openSearch_replacesAnyOverlay() {
+        assertEquals(NavState(Overlay.Search), NavState().openSearch())
+        assertEquals(NavState(Overlay.Search), NavState().indexDown(a).indexUp().openSearch()) // 一覧 → 検索画面
+    }
+
+    @Test fun homeKey_togglesSearchOnHome_andClosesWhatIsOpen() {
+        // SPEC-v0.2 HM7
+        assertEquals(Overlay.Search, NavState().homeKey().overlay)
+        assertEquals(NavState(), NavState().homeKey().homeKey())
+        assertEquals(NavState(), NavState().indexDown(a).indexUp().homeKey()) // 全アプリ一覧が開いていれば閉じる
+    }
+
+    @Test fun back_closesSearchInOneStep() {
+        assertEquals(NavState(), NavState().openSearch().back())
+    }
+
+    @Test fun index_isIgnoredInSearch() {
+        val s = NavState().openSearch()
+        assertEquals(s, s.indexDown(a))
+        assertEquals(s, s.indexUp())
+    }
 }

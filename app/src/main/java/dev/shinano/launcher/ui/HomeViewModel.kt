@@ -11,6 +11,8 @@ import dev.shinano.launcher.domain.AppGrouping
 import dev.shinano.launcher.domain.IndexSymbol
 import dev.shinano.launcher.domain.NavState
 import dev.shinano.launcher.domain.Overlay
+import dev.shinano.launcher.domain.SearchRow
+import dev.shinano.launcher.domain.SearchRows
 import dev.shinano.launcher.domain.UsageChannel
 import dev.shinano.launcher.domain.UsageScore
 import dev.shinano.launcher.domain.NotifSnapshot
@@ -30,43 +32,57 @@ class HomeViewModel : ViewModel() {
 
     private val usage = AppContainer.usageRepository
 
-    /** 暫定(M8 で検索画面に置き換える)の、全アプリ一覧の検索欄の状態。 */
-    private data class SearchState(val active: Boolean = false, val query: String = "")
-
     private val nav = MutableStateFlow(NavState())
-    private val search = MutableStateFlow(SearchState())
+    private val query = MutableStateFlow("")
     private val expanded = MutableStateFlow<Set<String>>(emptySet())
     private val replyStatus = MutableStateFlow<Map<String, ReplyStatus>>(emptyMap())
 
     /**
-     * 全アプリ一覧の並べ替えに使う使用頻度のスコア。**一覧を開く瞬間に撮った写し**を使う: 開いている間や、アプリを起動して
-     * 閉じる間に、記録が増えて並びが入れ替わらないようにするため(SPEC-v0.2 DR3)。null は辞書順(設定 OFF)。
-     * 設定 `Sort App List by Usage`(既定 ON)は M13 で入るので、それまでは常に使用頻度順にする。
+     * 全アプリ一覧・検索の並べ替えに使う使用頻度の写し。**一覧・検索画面を開く瞬間に撮る**: 開いている間や、アプリを起動して
+     * 閉じる(戻る)間に、記録が増えて並びが入れ替わらないようにするため(SPEC-v0.2 DR3)。
+     * 設定 `Sort App List by Usage`(既定 ON)・`Smart Suggestions`(既定 ON)は M13 で入るので、それまでは常に ON。
      */
-    private val usageOrder = MutableStateFlow<Map<String, Double>?>(snapshotUsage())
+    private data class UsageSnapshot(
+        val home: Map<String, Double>,
+        val search: Map<String, Double>,
+        val lastSearch: String?,
+    )
 
-    private fun snapshotUsage(): Map<String, Double> =
-        UsageScore.snapshot(usage.usage.value.of(UsageChannel.HOME), System.currentTimeMillis())
+    private val usageSnapshot = MutableStateFlow(takeUsageSnapshot())
+
+    private fun takeUsageSnapshot(): UsageSnapshot {
+        val data = usage.usage.value
+        val now = System.currentTimeMillis()
+        return UsageSnapshot(
+            home = UsageScore.snapshot(data.of(UsageChannel.HOME), now),
+            search = UsageScore.snapshot(data.of(UsageChannel.SEARCH), now),
+            lastSearch = data.lastSearch,
+        )
+    }
 
     /** 返信の入力欄の状態(通知の key ごと)。折りたたみ・スクロール・失敗しても文字が残るよう ViewModel が持つ。 */
     private val drafts = HashMap<String, TextFieldState>()
 
     // 入力は 4 つ(apps, favorites, notifications, listenerEnabled)+ 画面内状態。段階的に combine する。
-    private val screen = combine(nav, search, usageOrder) { n, s, u -> Triple(n, s, u) }
+    private val screen = combine(nav, query, usageSnapshot) { n, q, u -> Triple(n, q, u) }
 
-    private val base: StateFlow<HomeUiState> = combine(apps.apps, apps.ready, favorites.favorites, screen) { all, ready, favs, (n, s, u) ->
+    private val base: StateFlow<HomeUiState> = combine(apps.apps, apps.ready, favorites.favorites, screen) { all, ready, favs, (n, q, u) ->
         val byPkg = all.associateBy { it.packageName }
         val favEntries = favs.orEmpty().mapNotNull { byPkg[it] }
-        val searching = s.active && s.query.isNotBlank()
+        val sections = AppGrouping.group(all, u.home)
         HomeUiState(
             ready = ready && favs != null,
             favorites = favEntries,
             favoritePackages = favEntries.mapTo(HashSet()) { it.packageName },
             nav = n,
-            sections = AppGrouping.group(all, u),
-            searching = s.active,
-            query = s.query,
-            searchResults = if (searching) AppGrouping.search(all, s.query) else null,
+            sections = sections,
+            query = q,
+            // 検索画面が開いているときだけ組み立てる。並びは全アプリ一覧と同じ順(SR4)。
+            searchRows = if (n.overlay == Overlay.Search) {
+                SearchRows.build(sections.values.flatten(), q, u.search, u.lastSearch)
+            } else {
+                emptyList()
+            },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
@@ -84,57 +100,67 @@ class HomeViewModel : ViewModel() {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
-    // ---- 索引・全アプリ一覧・BACK・ホームボタン(遷移は NavState に集めてある) ----
+    // ---- 索引・全アプリ一覧・検索画面・BACK・ホームボタン(遷移は NavState に集めてある) ----
 
-    fun onIndexDown(symbol: IndexSymbol) {
+    /** 遷移を適用する。一覧・検索画面を開く瞬間に使用頻度の写しを撮り、検索画面でなくなったら入力を捨てる(SR8)。 */
+    private fun applyNav(transform: (NavState) -> NavState) {
         val before = nav.value
-        val after = before.indexDown(symbol)
+        val after = transform(before)
+        if (after == before) return
+        val opening = before.overlay == Overlay.None && after.overlay != Overlay.None ||
+            before.overlay != Overlay.Search && after.overlay == Overlay.Search
+        if (opening) usageSnapshot.value = takeUsageSnapshot()
+        if (after.overlay != Overlay.Search) query.value = ""
         nav.value = after
-        if (before.overlay == Overlay.None && after.overlay == Overlay.AllApps) onOpenedAllApps()
     }
 
-    fun onIndexMove(symbol: IndexSymbol) {
-        val before = nav.value
-        val after = before.indexMove(symbol)
-        nav.value = after
-        if (before.overlay == Overlay.None && after.overlay == Overlay.AllApps) onOpenedAllApps()
+    fun onIndexDown(symbol: IndexSymbol) = applyNav { it.indexDown(symbol) }
+
+    fun onIndexMove(symbol: IndexSymbol) = applyNav { it.indexMove(symbol) }
+
+    fun onIndexUp() = applyNav { it.indexUp() }
+
+    /** BACK(DR1・SR7)。キーボードが出ているときは、システムが先にキーボードを閉じる(ここには来ない)。 */
+    fun onBack() = applyNav { it.back() }
+
+    /** 検索画面を開く(SR1): ホームの上スワイプ(GS4)、全アプリ一覧の検索ボタン。 */
+    fun openSearch() = applyNav { it.openSearch() }
+
+    /** ホームの上スワイプ(GS4): ホームのときだけ検索画面を開く(一覧などが開いているときは何もしない)。 */
+    fun onSwipeUp() = applyNav { if (it.overlay == Overlay.None) it.openSearch() else it }
+
+    /** 検索画面を閉じる(下スワイプ。SR7)。 */
+    fun closeSearch() = applyNav { if (it.overlay == Overlay.Search) it.closeAll() else it }
+
+    /**
+     * ホームボタン(HM7)。ホームが前面にあるときだけ、何も開いていなければ検索画面を開き、開いていれば閉じてホームに戻る。
+     * 別のアプリから戻るとき([wasForeground] が false)は、そのまま(検索画面が残っていれば残す。SR8)。
+     */
+    fun onHomeKey(wasForeground: Boolean) {
+        if (wasForeground) applyNav { it.homeKey() }
     }
 
-    fun onIndexUp() {
-        nav.update { it.indexUp() }
+    fun setQuery(text: String) {
+        if (nav.value.overlay == Overlay.Search) query.value = text
     }
 
-    /** 一覧を開く瞬間に、使用頻度の写しを撮り直す。検索欄は閉じた状態で始める。 */
-    private fun onOpenedAllApps() {
-        usageOrder.value = snapshotUsage()
-        search.value = SearchState()
+    /** ホーム・全アプリ一覧の行のタップ起動。起動したときは、全アプリ一覧を閉じてホームに戻る(DR1)。使用頻度を数える。 */
+    fun launch(packageName: String) {
+        if (apps.launch(packageName)) viewModelScope.launch { usage.record(packageName, UsageChannel.HOME) }
+        applyNav { it.closeAll() }
     }
 
-    /** BACK。検索欄(暫定)を開いていればまず検索欄を閉じ、そうでなければ全アプリ一覧を閉じる(DR1)。 */
-    fun onBack() {
-        if (search.value.active) search.value = SearchState() else nav.update { it.back() }
+    /**
+     * 検索画面からの起動(SR4・SR8)。検索の経路の使用頻度に数え、**検索画面は開いたまま**にする
+     * (起動して戻ると、入力と結果が残る)。
+     */
+    fun launchFromSearch(packageName: String) {
+        if (apps.launch(packageName)) viewModelScope.launch { usage.record(packageName, UsageChannel.SEARCH) }
     }
 
-    /** ホームボタン(HM7): 全アプリ一覧が開いていれば閉じてホームに戻る。 */
-    fun onHomePressed() {
-        nav.update { it.closeAll() }
-        search.value = SearchState()
-    }
-
-    /** 全アプリ一覧の検索ボタン(IX7)。M8 で検索画面を開く動作に置き換える。それまでは一覧の上に検索欄を出す。 */
-    fun openSearch() = search.update { it.copy(active = true) }
-
-    fun setQuery(query: String) = search.update { it.copy(query = query) }
-
-    /** タップ起動。起動したときは、全アプリ一覧を閉じてホームに戻る(DR1)。使用頻度を数える。 */
-    fun launch(packageName: String, channel: UsageChannel = UsageChannel.HOME) {
-        if (apps.launch(packageName)) viewModelScope.launch { usage.record(packageName, channel) }
-        onHomePressed()
-    }
-
-    /** IME の「検索」: 先頭の一致を起動する(F5。M8 で置き換える)。検索画面からの起動として数える。 */
+    /** IME の「検索」(SR4): 先頭のアプリの結果を起動する(電卓の行は飛ばす)。 */
     fun launchFirstMatch() {
-        uiState.value.searchResults?.firstOrNull()?.let { launch(it.packageName, UsageChannel.SEARCH) }
+        uiState.value.searchRows.firstNotNullOfOrNull { (it as? SearchRow.App)?.app }?.let { launchFromSearch(it.packageName) }
     }
 
     /** 長押しメニュー「アプリ情報」(S3)。全アプリ一覧は開いたままにする(起動ではないため)。 */

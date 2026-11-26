@@ -5,6 +5,7 @@ import dev.shinano.launcher.domain.GroupedApps
 import dev.shinano.launcher.domain.NavState
 import dev.shinano.launcher.domain.NotifSnapshot
 import dev.shinano.launcher.domain.ReplyStatus
+import dev.shinano.launcher.domain.SearchRow
 
 /**
  * 画面状態は 1 つの [HomeUiState] に集約し、全アプリ一覧・索引・検索の状態はすべてここから派生させる(SPEC 6.1、SPEC-v0.2 6.3)。
@@ -18,11 +19,10 @@ data class HomeUiState(
     val nav: NavState = NavState(),
     /** 全アプリ一覧の見出しごとのアプリ(`#`、`A`〜`Z`。該当のない文字は含めない。並びは使用頻度順か辞書順)。 */
     val sections: GroupedApps = emptyMap(),
-    /** 暫定(M8 で検索画面に置き換える): 全アプリ一覧の検索欄を開いているか。 */
-    val searching: Boolean = false,
+    /** 検索画面の入力(SPEC-v0.2 SR8: アプリを起動して戻っても残り、閉じると空になる)。 */
     val query: String = "",
-    /** 検索中(query が空白でない)のときだけ非 null。見出し・索引なしの平坦な一覧(暫定)。 */
-    val searchResults: List<AppEntry>? = null,
+    /** 検索画面の行(電卓 → 一致したアプリ、または空のときの候補。SR4〜SR6)。 */
+    val searchRows: List<SearchRow> = emptyList(),
     /** 通知アクセスが有効か。無効の間 Home 上部に導線の帯を出す(F10)。 */
     val listenerEnabled: Boolean = false,
     /** お気に入りアプリの本文付き通知(新しい順、最大 3 件)。お気に入りでないアプリは含めない。 */

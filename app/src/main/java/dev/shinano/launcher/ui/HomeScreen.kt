@@ -30,6 +30,7 @@ import dev.shinano.launcher.domain.ReplyStatus
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -61,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -81,11 +83,12 @@ import kotlinx.coroutines.flow.first
 fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val allAppsOpen = state.nav.overlay == Overlay.AllApps
+    val searchOpen = state.nav.overlay == Overlay.Search
 
     // 全アプリ一覧との切り替えはクロスフェード(SPEC-v0.2 IX6・DR1): 開くのは約 180 ms、閉じるのは約 390 ms。
-    // ホームの内容は一覧が出るぶんだけ薄くなる。
-    // 一覧の最初のコンポーズは重く(実機の debug で約 200 ms)、アニメーションを状態の変化と同時に始めると、重いフレームの間に
-    // 時間だけが進んで、薄くなる途中が見えない 1 フレームの切り替わりになる。そこで、一覧を透明(進捗 0)で先に載せ、
+    // 検索画面は開くのが約 450 ms、閉じるのが約 400 ms(SR1・SR7)。ホームの内容は、重なりが出るぶんだけ薄くなる。
+    // 重なりの最初のコンポーズは重く(実機の debug で約 200 ms)、アニメーションを状態の変化と同時に始めると、重いフレームの間に
+    // 時間だけが進んで、薄くなる途中が見えない 1 フレームの切り替わりになる。そこで、重なりを透明(進捗 0)で先に載せ、
     // その重いフレームを済ませてから、アニメーションを始める。
     val progress = remember { Animatable(0f) }
     LaunchedEffect(allAppsOpen) {
@@ -98,6 +101,18 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         }
     }
     val overlayMounted by remember { derivedStateOf { progress.value > 0f } }
+
+    val searchProgress = remember { Animatable(0f) }
+    LaunchedEffect(searchOpen) {
+        if (searchOpen) {
+            withFrameNanos { }
+            withFrameNanos { }
+            searchProgress.animateTo(1f, tween(durationMillis = 450, easing = FastOutSlowInEasing))
+        } else {
+            searchProgress.animateTo(0f, tween(durationMillis = 400, easing = FastOutSlowInEasing))
+        }
+    }
+    val searchMounted by remember { derivedStateOf { searchProgress.value > 0f } }
 
     // BACK(HM8・DR1): 一覧(と暫定の検索欄)が開いていれば閉じる。ホームでは何も起きない(N5)。
     // 何も受けないと Home の Activity が終了して作り直されるため、ホームでも BackHandler で受ける。
@@ -117,6 +132,11 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 isAppearanceLightNavigationBars = false
             }
         }
+    }
+
+    val swipeUpThresholdPx = with(LocalDensity.current) { SWIPE_UP_THRESHOLD.toPx() }
+    val swipeUp = remember(swipeUpThresholdPx) {
+        SwipeConnection(swipeUpThresholdPx, downward = false) { viewModel.onSwipeUp() }
     }
 
     // 壁紙を全面に透過して見せる(HM2)。背景は塗らない。
@@ -148,23 +168,41 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 .imePadding()
                 // ModulateAlpha: 全面の透明度の変化で、オフスクリーンのバッファ(画面 1 枚ぶんの GPU メモリ)を作らない。
                 .graphicsLayer {
-                    alpha = 1f - progress.value
+                    // 検索画面が開くとき、ホームの内容は薄くなりながら少し上へずれる(SR1)。
+                    alpha = (1f - progress.value) * (1f - searchProgress.value)
+                    translationY = -SEARCH_SHIFT.toPx() * searchProgress.value
                     compositingStrategy = CompositingStrategy.ModulateAlpha
-                },
+                }
+                // ホームの上スワイプで検索画面を開く(GS4)。一覧がスクロールで使い切れない余りの距離を数える。
+                // しきい値は、192 dp で開き 160 dp では開かない(D-03)。タッチスロップ(約 10 dp)を引いた実効距離で数えるので、
+                // 実機で `input swipe` の 188 dp が開く 170 dp にした(180 dp だと 188 dp が開かなかった)。
+                // 設定 `Swipe Up for Smart Search`(既定 ON)は M13 で入るので、それまでは常に ON。
+                .nestedScroll(swipeUp),
         )
 
         if (allAppsOpen || overlayMounted) {
             AllAppsOverlay(
                 state = state,
                 progress = { progress.value },
-                onLaunch = { pkg, channel -> viewModel.launch(pkg, channel) },
+                onLaunch = viewModel::launch,
                 onAddFavorite = viewModel::addFavorite,
                 onRemoveFavorite = viewModel::removeFavorite,
                 onAppInfo = viewModel::openAppInfo,
                 onUninstall = viewModel::uninstall,
                 onOpenSearch = viewModel::openSearch,
+            )
+        }
+
+        // 独立した検索画面(SR1)。
+        if (searchOpen || searchMounted) {
+            SearchScreen(
+                state = state,
+                progress = { searchProgress.value },
                 onQueryChange = viewModel::setQuery,
+                onLaunch = viewModel::launchFromSearch,
                 onSearch = viewModel::launchFirstMatch,
+                onClose = viewModel::closeSearch,
+                onMenu = { },
             )
         }
 
@@ -177,9 +215,8 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 .background(Brush.verticalGradient(listOf(HomeColors.StatusScrim, Color.Transparent))),
         )
 
-        // 右端の索引(IX1)。ホームにも全アプリ一覧にも同じ部品を出し、触れると一覧に切り替わる(IX6)。
-        // 一覧の検索欄(暫定)を開いている間は出さない(結果の一覧に見出しがないため)。
-        if (!state.searching) {
+        // 右端の索引(IX1)。ホームにも全アプリ一覧にも同じ部品を出し、触れると一覧に切り替わる(IX6)。検索画面では出さない。
+        if (!searchOpen && !searchMounted) {
             val symbols = remember(state.sections.keys) { IndexLayout.symbols(state.sections.keys) }
             IndexWave(
                 symbols = symbols,
@@ -361,3 +398,8 @@ private fun FavoritesList(
     }
 }
 
+/** GS4: 上スワイプで検索画面が開く距離(観察で、192 dp で開き 160 dp では開かない。仕様の基準は 180 dp。実効距離で 170 dp)。 */
+private val SWIPE_UP_THRESHOLD = 170.dp
+
+/** SR1: 検索画面が開くとき、ホームの内容が上へずれる距離(「少し上へ」。観察値はなく暫定)。 */
+private val SEARCH_SHIFT = 24.dp

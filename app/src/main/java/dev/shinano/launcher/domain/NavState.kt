@@ -1,7 +1,7 @@
 package dev.shinano.launcher.domain
 
-/** 画面の重なり(SPEC-v0.2 6.3 の `overlay`)。M7 では `AllApps` まで。検索・シート・ポップアップは M8 以降で足す。 */
-enum class Overlay { None, AllApps }
+/** 画面の重なり(SPEC-v0.2 6.3 の `overlay`)。M8 では `Search` まで。シート・ポップアップは M9 以降で足す。 */
+enum class Overlay { None, AllApps, Search }
 
 /** 索引の状態(SPEC-v0.2 6.3 の `indexState`)。 */
 sealed interface IndexPhase {
@@ -21,9 +21,9 @@ sealed interface IndexPhase {
 data class NavState(val overlay: Overlay = Overlay.None, val index: IndexPhase = IndexPhase.Idle) {
     val touching: IndexSymbol? get() = (index as? IndexPhase.Touching)?.symbol
 
-    /** 索引に触れた(IX6)。`☆` 以外なら、ホームでも全アプリ一覧に切り替わる。 */
+    /** 索引に触れた(IX6)。`☆` 以外なら、ホームでも全アプリ一覧に切り替わる。検索画面では索引は出ない(何もしない)。 */
     fun indexDown(symbol: IndexSymbol): NavState =
-        if (symbol.kind == IndexSymbol.Kind.HOME) copy(index = IndexPhase.Touching(symbol))
+        if (overlay == Overlay.Search) this else if (symbol.kind == IndexSymbol.Kind.HOME) copy(index = IndexPhase.Touching(symbol))
         else NavState(Overlay.AllApps, IndexPhase.Touching(symbol))
 
     /** 触れたままなぞった。 */
@@ -46,6 +46,15 @@ data class NavState(val overlay: Overlay = Overlay.None, val index: IndexPhase =
         else -> this
     }
 
-    /** ホームボタン、アプリの起動など、すべて閉じてホームに戻す(HM7)。 */
+    /** ホームボタン、アプリの起動など、すべて閉じてホームに戻す。 */
     fun closeAll(): NavState = NavState()
+
+    /** 検索画面を開く(SR1)。ホームの上スワイプ、ホームボタン、全アプリ一覧の検索ボタンから。一覧は閉じる。 */
+    fun openSearch(): NavState = NavState(Overlay.Search, IndexPhase.Idle)
+
+    /**
+     * ホームが前面にあるときのホームボタン(HM7): 何も開いていなければ検索画面を開き、
+     * 検索画面・全アプリ一覧が開いていれば、閉じてホームに戻る。
+     */
+    fun homeKey(): NavState = if (overlay == Overlay.None) openSearch() else NavState()
 }

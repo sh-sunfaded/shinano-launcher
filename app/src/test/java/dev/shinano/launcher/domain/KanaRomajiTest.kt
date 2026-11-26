@@ -90,7 +90,10 @@ class KanaRomajiTest {
     }
 
     @Test fun words_kanjiStaysAsIs_andAccentsAreStripped() {
-        assertEquals(listOf("学", "masu"), KanaRomaji.words("学マス"))
+        // 漢字を含む語は、かなの部分も読まない(Niagara で `ma` が `学マス` に一致しない)
+        assertEquals(listOf("学マス"), KanaRomaji.words("学マス"))
+        assertEquals(listOf("日本通信アプリ"), KanaRomaji.words("日本通信アプリ"))
+        assertEquals(listOf("学マス", "pro"), KanaRomaji.words("学マス Pro"))
         assertEquals(listOf("ecole"), KanaRomaji.words("École"))
         assertEquals(listOf("wifi"), KanaRomaji.words("ＷｉＦｉ")) // 全角英数
     }

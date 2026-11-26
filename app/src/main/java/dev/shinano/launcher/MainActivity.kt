@@ -28,12 +28,31 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** 最後に `onResume` したあとに `onStop` したか。別のアプリが前面にいた(ホームが画面に見えていなかった)ことを表す。 */
+    private var stoppedSinceResume = false
+
+    override fun onStop() {
+        super.onStop()
+        stoppedSinceResume = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        stoppedSinceResume = false
+    }
+
     /**
-     * ホームボタン(singleTask なので、既に起動中のこの Activity に届く)。全アプリ一覧が開いていれば閉じてホームに戻る(HM7)。
-     * ホームボタンで検索画面を開く動作は M8。
+     * ホームボタン(singleTask なので、既に起動中のこの Activity に届く。SPEC-v0.2 HM7)。
+     * ホームが画面に見えていたとき(最後の `onResume` のあとに `onStop` していない)だけ、何も開いていなければ検索画面を開き、
+     * 開いていれば閉じる。別のアプリから戻ってきたときは何もしない(検索画面が開いたままなら残す。SR8)。
+     * 新しいインテントは、Activity が一度 pause されて(`STARTED`)から届くことも、`onStart` のあとに届くこともあるので、
+     * ライフサイクルの状態そのものでは判断しない。ホームボタンのインテントは `CATEGORY_HOME` を持つ(`am start -n` だけの起動は持たない)。
      */
     override fun onNewIntent(intent: Intent) {
+        val wasForeground = !stoppedSinceResume
         super.onNewIntent(intent)
-        ViewModelProvider(this)[HomeViewModel::class.java].onHomePressed()
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            ViewModelProvider(this)[HomeViewModel::class.java].onHomeKey(wasForeground)
+        }
     }
 }

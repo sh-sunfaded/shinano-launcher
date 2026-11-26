@@ -1,8 +1,12 @@
 package dev.shinano.launcher.domain
 
-/** [initial] は 6.5 の規則で決めた `A`〜`Z` または `#`。アイコンは持たない(AppIconCache)。 */
+/**
+ * [initial] は SPEC-v0.2 IX2 の規則で決めた `A`〜`Z` または `#`。アイコンは持たない(AppIconCache)。
+ * [searchWords] は検索で使う語(ローマ字の読み・Latin の語・かなのままの語。[AppSearch.searchWords])。
+ */
 data class AppEntry(
     val packageName: String,
     val label: String,
     val initial: Char,
+    val searchWords: List<String> = AppSearch.searchWords(label),
 )

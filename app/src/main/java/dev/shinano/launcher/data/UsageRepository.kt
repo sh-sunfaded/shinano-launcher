@@ -39,7 +39,8 @@ class UsageRepository(context: Context, scope: CoroutineScope) {
         store.edit { prefs ->
             val data = UsageCodec.decode(prefs[key])
             val map = data.of(channel)
-            prefs[key] = UsageCodec.encode(data.with(channel, map + (packageName to UsageScore.bump(map[packageName], now))))
+            val updated = data.with(channel, map + (packageName to UsageScore.bump(map[packageName], now)))
+            prefs[key] = UsageCodec.encode(if (channel == UsageChannel.SEARCH) updated.copy(lastSearch = packageName) else updated)
         }
     }
 
@@ -50,6 +51,7 @@ class UsageRepository(context: Context, scope: CoroutineScope) {
             val pruned = data.copy(
                 home = data.home.filterKeys { it in installed },
                 search = data.search.filterKeys { it in installed },
+                lastSearch = data.lastSearch?.takeIf { it in installed },
             )
             if (pruned != data) prefs[key] = UsageCodec.encode(pruned)
         }

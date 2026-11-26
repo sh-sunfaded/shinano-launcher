@@ -90,10 +90,11 @@ object KanaRomaji {
         return sb.toString()
     }
 
-    private enum class Kind { KANA, LATIN, OTHER, SEPARATOR }
+    /** JAPANESE は、かなと漢字(連続していれば 1 つの語)。 */
+    private enum class Kind { JAPANESE, LATIN, OTHER, SEPARATOR }
 
     private fun kindOf(c: Char): Kind = when {
-        isKanaOrLong(c) -> Kind.KANA
+        isKanaOrLong(c) -> Kind.JAPANESE
         c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' -> Kind.LATIN
         c.isWhitespace() || c in "-_.,:;/・･･()[]{}'\"!?" -> Kind.SEPARATOR
         Character.getType(c) == Character.NON_SPACING_MARK.toInt() -> Kind.LATIN
@@ -106,8 +107,9 @@ object KanaRomaji {
     }
 
     /**
-     * 検索・頭文字用に、ラベルを小文字の「語」に分ける。語の切れ目は、空白・記号、かな ⇔ Latin の境目。
-     * かなの語はローマ字にする(`タウンWiFi` → `taun`、`wifi`)。漢字などは読めないので、そのまま 1 つの語として残す。
+     * 検索・頭文字用に、ラベルを小文字の「語」に分ける。語の切れ目は、空白・記号、日本語(かな・漢字)⇔ Latin の境目。
+     * かなだけの語はローマ字にする(`タウンWiFi` → `taun`、`wifi`)。**漢字を含む語は読めないので、かなの部分も含めて
+     * そのまま 1 つの語として残す**(`学マス` → `学マス`。実機の Niagara で、`ma` が `学マス` に一致しないことを確認している)。
      * Latin のアクセントは除く。全角英数・半角カナは NFKC で正規化する。
      */
     fun words(label: String): List<String> {
@@ -119,7 +121,7 @@ object KanaRomaji {
             if (cur.isEmpty()) return
             val raw = cur.toString()
             val w = when (curKind) {
-                Kind.KANA -> romanizeKana(raw)
+                Kind.JAPANESE -> if (raw.any { isCjk(it) }) raw else romanizeKana(raw)
                 Kind.LATIN -> Normalizer.normalize(raw, Normalizer.Form.NFD)
                     .filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
                     .lowercase(Locale.ROOT)
@@ -130,7 +132,7 @@ object KanaRomaji {
         }
         for (c in text) {
             val kind = when {
-                isCjk(c) -> Kind.OTHER
+                isCjk(c) -> Kind.JAPANESE
                 else -> kindOf(c)
             }
             if (kind == Kind.SEPARATOR) { flush(); curKind = null; continue }

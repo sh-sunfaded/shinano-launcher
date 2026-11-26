@@ -11,11 +11,12 @@ enum class UsageChannel { HOME, SEARCH }
 @Serializable
 data class UsageEntry(val score: Double, val at: Long)
 
-/** 経路別・package 別の記録。 */
+/** 経路別・package 別の記録と、最後に検索から起動したアプリ(SR6 の `Last result`)。 */
 @Serializable
 data class UsageData(
     val home: Map<String, UsageEntry> = emptyMap(),
     val search: Map<String, UsageEntry> = emptyMap(),
+    val lastSearch: String? = null,
 ) {
     fun of(channel: UsageChannel): Map<String, UsageEntry> = if (channel == UsageChannel.HOME) home else search
 

@@ -49,6 +49,7 @@ class UsageScoreTest {
         val data = UsageData(
             home = mapOf("p.a" to UsageEntry(2.5, t0)),
             search = mapOf("p.b" to UsageEntry(1.0, t0 + 1)),
+            lastSearch = "p.b",
         )
         assertEquals(data, UsageCodec.decode(UsageCodec.encode(data)))
         assertEquals(UsageData(), UsageCodec.decode(null))

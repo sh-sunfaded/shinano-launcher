@@ -1,14 +1,8 @@
 package dev.shinano.launcher.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,9 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -65,14 +56,6 @@ fun FavoriteRow(
     badge: Int = 0,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    var pressed by remember { mutableStateOf(false) }
-    val on = pressed || highlighted
-    // 出すときは約 50 ms、消すときは少しゆっくり(消え方の観察値はない。暫定 150 ms)。
-    val alpha by animateFloatAsState(
-        targetValue = if (on) 1f else 0f,
-        animationSpec = tween(if (on) HomeMetrics.HighlightInMillis else HomeMetrics.HighlightOutMillis, easing = LinearEasing),
-        label = "rowHighlight",
-    )
     val noIndication = remember { MutableInteractionSource() }
 
     Box(modifier) {
@@ -80,24 +63,8 @@ fun FavoriteRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(HomeMetrics.RowHeight)
-                .drawBehind {
-                    if (alpha > 0f) {
-                        drawRoundRect(
-                            color = HomeColors.Highlight,
-                            cornerRadius = CornerRadius(HomeMetrics.HighlightCorner.toPx()),
-                            alpha = alpha,
-                        )
-                    }
-                }
-                // 押下は、スクロール中の誤表示を避けるための遅延(clickable の約 100 ms)を待たず、触れた瞬間に取る。
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        pressed = true
-                        waitForUpOrCancellation()
-                        pressed = false
-                    }
-                }
+                // 押下ハイライト(HM5)。並べ替え中は出したままにする。
+                .pressHighlight(forceOn = highlighted)
                 .combinedClickable(
                     interactionSource = noIndication,
                     indication = null,

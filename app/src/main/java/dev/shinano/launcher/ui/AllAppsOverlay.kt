@@ -19,13 +19,11 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,7 +48,6 @@ import dev.shinano.launcher.domain.AppEntry
 import dev.shinano.launcher.domain.IndexLayout
 import dev.shinano.launcher.domain.IndexPhase
 import dev.shinano.launcher.domain.IndexSymbol
-import dev.shinano.launcher.domain.UsageChannel
 import dev.shinano.launcher.ui.theme.HomeColors
 
 /** 全アプリ一覧の見出しの高さと文字(SPEC-v0.2 DR2): 高さ 43.2 dp、約 21 sp。 */
@@ -91,19 +88,18 @@ private sealed interface Entry {
  *   文字が変わった次のフレームで入れ替える)。見出しの上端は y=258.8 dp(一覧の終端ではそれ以上上がらず、下がる)。
  *   離す([IndexPhase.Browsing])と、前後のセクションが約 220 ms でフェードインして連続した一覧になり、右下に検索ボタンが出る。
  * - 背景は黒の不透明度 約 0.28 で暗くする(IX6)。タッチは下のホームに通さない。
+ * - 右下の検索ボタン(IX7)は、検索画面(M8。[SearchScreen])を開く。
  */
 @Composable
 fun AllAppsOverlay(
     state: HomeUiState,
     progress: () -> Float,
-    onLaunch: (String, UsageChannel) -> Unit,
+    onLaunch: (String) -> Unit,
     onAddFavorite: (String) -> Unit,
     onRemoveFavorite: (String) -> Unit,
     onAppInfo: (String) -> Unit,
     onUninstall: (String) -> Unit,
     onOpenSearch: () -> Unit,
-    onQueryChange: (String) -> Unit,
-    onSearch: () -> Unit,
 ) {
     val sections = state.sections
     val entries = remember(sections) {
@@ -141,7 +137,6 @@ fun AllAppsOverlay(
     }
 
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val statusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     Box(Modifier.fillMaxSize()) {
         // 背景の暗幕。タッチは下のホームに通さない。
@@ -159,58 +154,33 @@ fun AllAppsOverlay(
                 compositingStrategy = CompositingStrategy.ModulateAlpha // 全面のオフスクリーンバッファを作らない(GPU メモリの節約)
             },
         ) {
-            val results = state.searchResults
-            if (results != null) {
-                // 暫定(M8 で置き換える)の検索結果: 見出し・索引なしの平坦な一覧。
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().imePadding(),
-                    contentPadding = PaddingValues(
-                        start = HomeMetrics.ColumnStart,
-                        end = HomeMetrics.ColumnEnd,
-                        top = statusInset + 72.dp,
-                        bottom = navInset,
-                    ),
-                ) {
-                    items(results, key = { "r-" + it.packageName }) { app ->
-                        AppRowWithMenu(app, state, UsageChannel.SEARCH, onLaunch, onAddFavorite, onRemoveFavorite, onAppInfo, onUninstall)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = HomeMetrics.ColumnStart,
+                    end = HomeMetrics.ColumnEnd,
+                    top = IndexLayout.HEADING_TOP.dp,
+                    bottom = navInset,
+                ),
+            ) {
+                items(entries, key = { it.key }) { e ->
+                    val dim = Modifier.graphicsLayer {
+                        alpha = if (e.section == target) 1f else othersAlpha.value
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
                     }
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize().then(if (state.searching) Modifier.imePadding() else Modifier),
-                    contentPadding = PaddingValues(
-                        start = HomeMetrics.ColumnStart,
-                        end = HomeMetrics.ColumnEnd,
-                        top = if (state.searching) statusInset + 72.dp else IndexLayout.HEADING_TOP.dp,
-                        bottom = navInset,
-                    ),
-                ) {
-                    items(entries, key = { it.key }) { e ->
-                        val dim = Modifier.graphicsLayer {
-                            alpha = if (e.section == target) 1f else othersAlpha.value
-                            compositingStrategy = CompositingStrategy.ModulateAlpha
-                        }
-                        when (e) {
-                            is Entry.Header -> SectionHeading(e.heading.toString(), dim)
-                            is Entry.OwnHeader -> SectionHeading(stringResource(R.string.own_section_title), dim)
-                            is Entry.OwnItem -> OwnItem(dim)
-                            is Entry.App -> Box(dim) {
-                                AppRowWithMenu(e.app, state, UsageChannel.HOME, onLaunch, onAddFavorite, onRemoveFavorite, onAppInfo, onUninstall)
-                            }
+                    when (e) {
+                        is Entry.Header -> SectionHeading(e.heading.toString(), dim)
+                        is Entry.OwnHeader -> SectionHeading(stringResource(R.string.own_section_title), dim)
+                        is Entry.OwnItem -> OwnItem(dim)
+                        is Entry.App -> Box(dim) {
+                            AppRowWithMenu(e.app, state, onLaunch, onAddFavorite, onRemoveFavorite, onAppInfo, onUninstall)
                         }
                     }
                 }
             }
 
-            if (state.searching) {
-                Box(Modifier.padding(top = statusInset + 4.dp, start = 24.dp, end = 24.dp)) {
-                    val searchState = rememberTextFieldState()
-                    SearchBar(searchState, onQueryChange = onQueryChange, onSearch = onSearch)
-                }
-            } else {
-                SearchButton(visible = browsing, onClick = onOpenSearch, modifier = Modifier.align(Alignment.BottomEnd))
-            }
+            SearchButton(visible = browsing, onClick = onOpenSearch, modifier = Modifier.align(Alignment.BottomEnd))
         }
     }
 }
@@ -219,8 +189,7 @@ fun AllAppsOverlay(
 private fun AppRowWithMenu(
     app: AppEntry,
     state: HomeUiState,
-    channel: UsageChannel,
-    onLaunch: (String, UsageChannel) -> Unit,
+    onLaunch: (String) -> Unit,
     onAddFavorite: (String) -> Unit,
     onRemoveFavorite: (String) -> Unit,
     onAppInfo: (String) -> Unit,
@@ -234,7 +203,7 @@ private fun AppRowWithMenu(
     }
     FavoriteRow(
         app = app,
-        onClick = { onLaunch(app.packageName, channel) },
+        onClick = { onLaunch(app.packageName) },
         menuItems = listOf(
             favorite,
             MenuItem(stringResource(R.string.menu_app_info)) { onAppInfo(app.packageName) },

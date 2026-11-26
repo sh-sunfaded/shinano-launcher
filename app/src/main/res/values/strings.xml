@@ -1,7 +1,11 @@
 <resources>
     <string name="app_name">Shinano Launcher</string>
     <string name="favorites_empty">右端から全アプリを開き、長押しで追加できます</string>
-    <string name="search_hint">アプリを検索</string>
+    <!-- 検索画面(SPEC-v0.2 SR2・SR4・SR6)。機能名は観察した英語表記のまま使う(第1節)。 -->
+    <string name="search_hint">Search apps</string>
+    <string name="search_tap_to_open">Tap Search to open</string>
+    <string name="search_last_result">Last result</string>
+    <string name="search_frequent">Frequently searched</string>
     <string name="search_no_result">該当するアプリがありません</string>
     <string name="menu_reorder">並べ替え</string>
     <string name="menu_remove_favorite">お気に入りから外す</string>
