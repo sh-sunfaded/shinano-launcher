@@ -31,6 +31,7 @@ data class Settings(
     val showBattery: Boolean = false,
     val allowRotation: Boolean = false,
     val allowHaptics: Boolean = true,
+    val textTone: TextToneSetting = TextToneSetting.Auto,
 )
 
 /** 設定の保存形式: 版番号つきの JSON。壊れていたら既定値として読む。未知のキー・未知の形は無視して既定値にする。 */

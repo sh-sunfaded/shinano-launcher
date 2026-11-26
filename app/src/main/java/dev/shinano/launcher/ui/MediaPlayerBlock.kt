@@ -31,7 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.shinano.launcher.data.MediaState
-import dev.shinano.launcher.ui.theme.HomeColors
+import dev.shinano.launcher.ui.theme.LocalHomeTone
 
 /**
  * ホームのメディアプレイヤー(SPEC-v0.2 MD1、根拠 A-01・F-04)。時計ブロックの直下に出る、**幅 334 × 高さ 106.4 dp**。
@@ -43,6 +43,7 @@ import dev.shinano.launcher.ui.theme.HomeColors
  */
 @Composable
 fun MediaPlayerBlock(media: MediaState, onPrevious: () -> Unit, onPlayPause: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier) {
+    val tone = LocalHomeTone.current
     val art = remember(media.art) { media.art?.asImageBitmap() }
     Box(modifier.fillMaxWidth().height(PLAYER_HEIGHT)) {
         Box(
@@ -58,20 +59,20 @@ fun MediaPlayerBlock(media: MediaState, onPrevious: () -> Unit, onPlayPause: () 
         Column(Modifier.padding(start = TEXT_START, end = 6.dp, top = 8.dp)) {
             BasicText(
                 text = media.title.orEmpty(),
-                style = TextStyle(color = HomeColors.Text, fontSize = 16.sp, lineHeight = 22.8.sp, lineHeightStyle = TRIM_NONE, shadow = HomeColors.TextShadow),
+                style = TextStyle(color = tone.text, fontSize = 16.sp, lineHeight = 22.8.sp, lineHeightStyle = TRIM_NONE, shadow = tone.shadow),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             BasicText(
                 text = media.artist.orEmpty(),
-                style = TextStyle(color = HomeColors.SubText, fontSize = 14.sp, lineHeight = 19.6.sp, lineHeightStyle = TRIM_NONE, shadow = HomeColors.TextShadow),
+                style = TextStyle(color = tone.subText, fontSize = 14.sp, lineHeight = 19.6.sp, lineHeightStyle = TRIM_NONE, shadow = tone.shadow),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Row(Modifier.offset(y = 6.dp)) {
-                MediaButton(Glyph.Previous, onPrevious)
-                MediaButton(if (media.playing) Glyph.Pause else Glyph.Play, onPlayPause, Modifier.padding(start = 28.dp))
-                MediaButton(Glyph.Next, onNext, Modifier.padding(start = 28.dp))
+                MediaButton(Glyph.Previous, onPrevious, tone.text)
+                MediaButton(if (media.playing) Glyph.Pause else Glyph.Play, onPlayPause, tone.text, Modifier.padding(start = 28.dp))
+                MediaButton(Glyph.Next, onNext, tone.text, Modifier.padding(start = 28.dp))
             }
         }
     }
@@ -81,7 +82,7 @@ private enum class Glyph { Previous, Play, Pause, Next }
 
 /** 48 × 48 dp のボタン(中の図は 22 dp。自前の線画)。 */
 @Composable
-private fun MediaButton(glyph: Glyph, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun MediaButton(glyph: Glyph, onClick: () -> Unit, color: Color, modifier: Modifier = Modifier) {
     val noIndication = remember { MutableInteractionSource() }
     Box(
         modifier.size(48.dp).clickable(interactionSource = noIndication, indication = null, onClick = onClick),
@@ -89,7 +90,7 @@ private fun MediaButton(glyph: Glyph, onClick: () -> Unit, modifier: Modifier = 
     ) {
         Canvas(Modifier.size(22.dp)) {
             val w = size.width
-            val c = HomeColors.Text
+            val c = color
             when (glyph) {
                 Glyph.Play -> drawPath(Path().apply { moveTo(w * 0.2f, w * 0.08f); lineTo(w * 0.92f, w * 0.5f); lineTo(w * 0.2f, w * 0.92f); close() }, c)
                 Glyph.Pause -> {

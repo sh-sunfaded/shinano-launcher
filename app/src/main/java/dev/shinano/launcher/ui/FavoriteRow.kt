@@ -35,7 +35,8 @@ import androidx.compose.ui.unit.sp
 import dev.shinano.launcher.domain.AppEntry
 import dev.shinano.launcher.domain.NotifFormat
 import dev.shinano.launcher.domain.NotifSnapshot
-import dev.shinano.launcher.ui.theme.HomeColors
+import dev.shinano.launcher.ui.theme.HomeTone
+import dev.shinano.launcher.ui.theme.LocalHomeTone
 
 /**
  * ホームのお気に入りの行(SPEC-v0.2 HM4・HM5)。
@@ -64,6 +65,7 @@ fun FavoriteRow(
     onSwipeLeft: (() -> Unit)? = null,
     notif: NotifSnapshot? = null,
 ) {
+    val tone = LocalHomeTone.current
     val noIndication = remember { MutableInteractionSource() }
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val thresholdPx = with(LocalDensity.current) { HomeMetrics.RowSwipeThreshold.toPx() }
@@ -114,7 +116,7 @@ fun FavoriteRow(
             if (notif == null) {
                 BasicText(
                     text = app.label,
-                    style = LabelStyle,
+                    style = labelStyle(tone),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -122,11 +124,11 @@ fun FavoriteRow(
             } else {
                 val age = remember(notif.postedAt) { NotifFormat.age(notif.postedAt, System.currentTimeMillis()) }
                 Column(Modifier.weight(1f).padding(top = NotifTextTop, bottom = NotifTextBottom)) {
-                    BasicText(text = "${app.label} · $age", style = LabelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    BasicText(text = "${app.label} · $age", style = labelStyle(tone), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (!notif.title.isNullOrBlank()) {
                         BasicText(
                             text = notif.title,
-                            style = SubStyle.copy(lineHeight = 20.sp),
+                            style = subStyle(tone).copy(lineHeight = 20.sp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -134,7 +136,7 @@ fun FavoriteRow(
                     if (!notif.text.isNullOrBlank()) {
                         BasicText(
                             text = notif.text,
-                            style = SubStyle.copy(lineHeight = 22.8.sp),
+                            style = subStyle(tone).copy(lineHeight = 22.8.sp),
                             // NT2: 通常の通知は 1 行、会話形式は最大 3 行。
                             maxLines = if (notif.isConversation) 3 else 1,
                             overflow = TextOverflow.Ellipsis,
@@ -151,7 +153,7 @@ fun FavoriteRow(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    BasicText(text = ">", style = TextStyle(color = HomeColors.Text, fontSize = 20.sp, shadow = HomeColors.TextShadow))
+                    BasicText(text = ">", style = TextStyle(color = tone.text, fontSize = 20.sp, shadow = tone.shadow))
                 }
             }
         }
@@ -162,17 +164,17 @@ fun FavoriteRow(
 private val NotifTextTop = 8.dp
 private val NotifTextBottom = 6.8.dp
 
-private val LabelStyle = TextStyle(
-    color = HomeColors.Text,
+private fun labelStyle(tone: HomeTone) = TextStyle(
+    color = tone.text,
     fontSize = 16.sp,
     lineHeight = 22.8.sp,
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-    shadow = HomeColors.TextShadow,
+    shadow = tone.shadow,
 )
 
-private val SubStyle = TextStyle(
-    color = HomeColors.Text,
+private fun subStyle(tone: HomeTone) = TextStyle(
+    color = tone.text,
     fontSize = 14.sp,
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-    shadow = HomeColors.TextShadow,
+    shadow = tone.shadow,
 )

@@ -9,6 +9,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import dev.shinano.launcher.domain.IconShape
+import dev.shinano.launcher.ui.theme.LocalHomeTone
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -27,12 +28,14 @@ import dev.shinano.launcher.AppContainer
 @Composable
 internal fun AppIcon(packageName: String, size: Dp) {
     val shape = LocalIconShape.current
+    val tone = LocalHomeTone.current
     val bitmap by produceState<ImageBitmap?>(initialValue = null, packageName) {
         value = AppContainer.iconCache.get(packageName)
     }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         if (shape == IconShape.DOTS) {
-            Box(Modifier.size(size * 0.22f).clip(CircleShape).background(Color.White.copy(alpha = 0.92f)))
+            // TN8: 点の色は、主な文字と同じ色(Light は従来の白。背景を持つ面の中は、`OnDarkSurface` で白に固定される)。
+            Box(Modifier.size(size * 0.22f).clip(CircleShape).background(tone.text.copy(alpha = 0.92f)))
         } else {
             val clip = when (shape) {
                 IconShape.CIRCLE -> CircleShape

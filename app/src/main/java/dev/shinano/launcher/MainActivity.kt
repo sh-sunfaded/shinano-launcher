@@ -84,6 +84,9 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppContainer.widgetHost.startListening()
+        // M16 TX4: 壁紙の色が変わったら色調を再判定する。登録は onStart、解除は onStop。onStart でも 1 回判定する。
+        AppContainer.wallpaperTone.refresh()
+        AppContainer.wallpaperTone.start(android.os.Handler(android.os.Looper.getMainLooper()))
     }
 
     /** 最後に `onResume` したあとに `onStop` したか。別のアプリが前面にいた(ホームが画面に見えていなかった)ことを表す。 */
@@ -93,6 +96,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         stoppedSinceResume = true
         AppContainer.widgetHost.stopListening()
+        AppContainer.wallpaperTone.stop()
     }
 
     override fun onResume() {

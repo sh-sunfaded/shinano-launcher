@@ -15,6 +15,7 @@ import dev.shinano.launcher.domain.PopupConfigs
 import dev.shinano.launcher.data.SettingsRepository
 import dev.shinano.launcher.data.ShortcutRepository
 import dev.shinano.launcher.data.UsageRepository
+import dev.shinano.launcher.data.WallpaperTone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -58,6 +59,8 @@ object AppContainer {
         private set
     lateinit var mediaMonitor: MediaMonitor
         private set
+    lateinit var wallpaperTone: WallpaperTone
+        private set
 
     val isInitialized: Boolean get() = initialized
 
@@ -76,6 +79,7 @@ object AppContainer {
         settingsRepository = SettingsRepository(context, appScope)
         notifBridge = NotifBridge(context, appScope)
         backupManager = BackupManager(favoritesRepository, hiddenAppsRepository, popupConfigRepository, settingsRepository, usageRepository, appRepository)
+        wallpaperTone = WallpaperTone(context, appScope, settingsRepository.settings)
         mediaMonitor = MediaMonitor(context, appScope, settingsRepository.settings, notifBridge.listenerEnabled)
         notifBridge.refreshEnabled()
         appRepository.start(appScope)

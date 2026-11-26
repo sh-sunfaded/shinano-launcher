@@ -216,3 +216,51 @@ M14 メディアプレイヤー・バックアップ(MD1・BK1)/ M15 仕上げ�
 - **一覧を開く・閉じる・検索を開くアニメの見た目**(M7・M8 の △): 変化の大半は仕様の時間の半分ほどで終わる形(開くイージングは観察値なし)。release の録画で、検索の背景の変化は 98% まで約 326 ms(仕様 450 ms)、全アプリ一覧の切り替わりは変化の主要部が約 100〜150 ms(仕様 180 ms)。必要なら本人の目で調整する。
 - **未確認のまま残るもの**(各 `docs/smoke-M*.md` の「未確認」): 端末の再起動後の復元(ウィジェット・メディア)、本物の会話アプリでの返信、3 ボタンナビ・他の画面サイズ・回転・文字サイズ・Android 16、`Dots`・`Rounded square` の見た目、アンインストール時の掃除(単体テストのみ)。
 - テスト用アプリ(`dev.shinano.testnotifier`)は、M11 から端末に入れたまま(本人の判断で削除)。
+
+## 11. M16(壁紙に応じた文字色の自動切り替え。SPEC-M16)
+
+- 【M16】**権限・依存・マニフェストの追加なし**(`git diff` で `AndroidManifest.xml`・`libs.versions.toml`・`build.gradle.kts` の差分がないことを確認)。壁紙のビットマップは読まず、`WallpaperManager.getWallpaperColors(FLAG_SYSTEM)`(権限不要)のヒントだけを使う。[M16]
+- 判定は純粋関数 `domain/TextTone.decide(setting, hintSupportsDarkText, primaryLuminance, previous)`(TX5)。Light/Dark は固定、Auto はヒント優先、ヒントなしなら輝度(ヒステリシス 0.55 超で Dark・0.45 未満で Light)、何も取れなければ Light。**このアプリの minSdk は 29 なので、輝度の分岐(API 27〜28 向け)は実機では通らない**が、仕様(TX2・TX3)どおり実装して単体テストで検証した。WCAG の相対輝度とコントラスト比の式も同じファイルに置いた(`relativeLuminance`・`contrastRatio`)。[M16]
+- 設定 `Text color`(`TextToneSetting`: Auto / Light / Dark。既定 Auto)は、設定の JSON に `textTone` として保存する(`"auto" | "light" | "dark"` の小文字。`@SerialName`)。**壊れた値・型の違う値・キーなしは Auto**(`coerceInputValues`)。バックアップは設定をそのまま含むので `textTone` も入り、**版番号は 1 のまま**、キーのない旧バックアップは Auto で復元される(単体テスト済み)。[M16]
+- 判定の実行(`data/WallpaperTone`): `AppContainer` の初期化で 1 回(画面が出る前に最初の色調を決める)、`MainActivity.onStart` で 1 回、壁紙が変わったとき(`OnColorsChangedListener`。登録は `onStart`、解除は `onStop`。`FLAG_SYSTEM` の変更だけ)。設定の変更でも、すぐに再判定する。判定前・取得失敗は Light。[M16]
+- 色の配り方: `ui/theme/HomeTone.kt` の `HomeTone`(`text` / `subText` / `faint` / `divider` / `highlight` / `shadow` / `statusScrim` / `veil`)を `LocalHomeTone`(`compositionLocalOf`)で、`HomeScreen` から 1 か所で配る。色の補間は `animateColorAsState(tween(300))`(TN の末尾)。補間の間に再コンポーズされるのは、色を読む文字・描画だけ(画面や状態は組み直されない)。Light の値は **v0.2 の現行の値のまま**(後退なし)。[M16]
+- **暫定値(SPEC-M16 の暫定どおり)**: TN4 = 白のグラデーション、不透明度は現行(0x73)の 0.6 倍(≈ 0.27)/ TN5 = 白の幕、不透明度は現行と同じ(全アプリ一覧 0.28、検索 0.27)/ TN7 = 黒、不透明度 0.12。TN1 = `#14181F`、TN2 = `#14181F` に現行の白と同じ透明度(0xB3・0x73・0x4D)。TN3 = 影なし(補間のため、影の色の透明度を補間し、ほぼ透明になったら影を付けない)。[M16]
+- **TN9(ステータス/ナビバーのアイコン)**: 仕様どおり、Dark のとき `isAppearanceLightStatusBars` と `isAppearanceLightNavigationBars` を true にする。**ただし、`Edit favorites` などの全画面の編集画面や長押しシートが出ている間も、同じ(暗いアイコンのまま)**: 面の背後の壁紙は黒の幕で暗くなるので、明るい壁紙でも暗いアイコンが読みにくくなる可能性がある(仕様に書かれていないので、仕様どおりにした。実機で `Dark` 固定にして確認する項目。気になる場合は、報告のうえ、編集画面・シートの間だけ明るいアイコンに戻す変更を相談する)。設定画面(別の Activity)のバーは、これまでどおり固定。[M16]
+
+### 置き換えの一覧(`ui/` の `Color.White`・`HomeColors` の洗い出し)
+
+洗い出しの方法: `grep` で `Color.White`・`HomeColors.` を全件拾い、1 件ずつ「壁紙の上に直接描くか」「背景を持つ面か」を判断した。`HomeColors` は **`SurfaceColors` に改名**(背景を持つ面の白。`Highlight`・`StatusScrim` は `HomeTone` に移した)。完了後、`ui/` に残る `Color.White` は `PopupCard.kt` の 2 件(下記の名前つきの定数)だけ。
+
+**壁紙の上に直接描く要素 → `LocalHomeTone` から取る**
+
+| ファイル | 要素 | 取る色 |
+| --- | --- | --- |
+| `ClockBlock.kt` | 時刻・日付・バッテリー残量 | `text`・`shadow`(TN1・TN3) |
+| `FavoriteRow.kt` | 行のラベル、通知の行の 3 段、`>` | `text`・`shadow`(TN1・TN3。通知の行は現行が不透明な白なので主な文字) |
+| `PressHighlight.kt` | 押下ハイライト・波紋(ホーム・全アプリ一覧の行) | `highlight`(TN7) |
+| `IndexWave.kt` | 索引の文字・`☆`・`○`・`✓` | `text`・`shadow`(TN10。描くときに色を掛ける。文字の測り直しは不要) |
+| `MediaPlayerBlock.kt` | 曲名・アーティスト・3 つのボタンの図 | `text` / `subText`・`shadow`(TN1・TN2・TN3) |
+| `AllAppsOverlay.kt` | 見出し・`Shinano settings`、背景の幕 | `text`・`shadow`、`veil`(TN5) |
+| `SearchScreen.kt` | 結果の行(名前・副題)、電卓の数字、背景の幕 | `text` / `subText`・`shadow`、`veil`(TN1・TN2・TN5) |
+| `HomeScreen.kt` | 上端のグラデーション、お気に入り 0 件の案内文 | `statusScrim`(TN4)、`subText` |
+| `AppRow.kt` | アイコン形状 `Dots` の点 | `text`(TN8。Light は従来の白(不透明度 0.92)のまま) |
+| `HomeScreen.kt` | ステータス/ナビバーのアイコン | Dark のとき暗い色(TN9) |
+
+**背景を持つ面 → 変えない(`SurfaceColors`、または意図が分かる名前の定数)**
+
+| ファイル | 要素 | 理由 |
+| --- | --- | --- |
+| `ActionSheet.kt` | シートの文字・図 | 濃紺の面(LP2) |
+| `PopupCard.kt` | カードの文字・図、`DISMISS_INK`(`Dismiss` の青い地の上の文字・×)、`SHORTCUT_ICON_BASE`(ショートカットのアイコンの白い下地) | 濃紺の面・青い地・白い下地(PU2) |
+| `EditFavoritesScreen.kt`・`EditPopupScreen.kt`・`SelectWidgetScreen.kt` | 全画面の編集画面の文字・図 | 壁紙を黒の幕(0.6)で暗くした面。SPEC-M16 第 3 節が「変えない」と明記 |
+| `SearchScreen.kt` | 入力帯の文字・カーソル・ヒント・⋮、キーボードを出すボタンの図 | 濃紺の帯・円の下地 |
+| `AllAppsOverlay.kt` | 右下の検索ボタンの虫眼鏡 | 円の下地 |
+| `HomeScreen.kt` | `通知を有効にする` の帯(F10)の文字 | 暗い半透明の地を敷く面(`SurfaceColors.Band`) |
+| `IndexWave.kt` | 頭出しガイドの円・中の文字(`GUIDE_*`) | 円の下地。SPEC-M16 TN10 が「変えない」と明記 |
+| `MediaPlayerBlock.kt` | アルバム画像の暗い下地 | 画像の下地 |
+| `settings/`(別の Activity) | 設定のすべて | 濃紺の全画面(M16 の対象外) |
+
+- 背景を持つ面の内側では、`OnDarkSurface`(`LocalHomeTone` を Light に固定する)で、面の中のアイコンの `Dots` の点などが壁紙の色調に引きずられないようにした(`PopupCard`・`ActionSheet`・編集画面の呼び出しを包む)。[M16]
+- 設定 > `Look`: アイコン形状の上に、見出し行 `Text color`(副題 `Match your wallpaper`)と、ラジオ `Auto`(副題 `Follow the brightness of your wallpaper`)/ `Light`(`White text`)/ `Dark`(`Dark text, for bright wallpapers`)。副題は仕様にない自前の文言(暫定)。[M16]
+- `tools/contrast.py`: 静止画(`capture.sh shot`)と `ui` の XML から、文字と背景のコントラスト比(WCAG)を測る読み取り専用のツール(完了条件 5 のため。Pillow を使う。既存の画像で動作を確認)。[M16]
+- 右端の索引(`IndexWave`)から振動を取り除いた。触れた瞬間・記号が変わるたび・離した瞬間の `CLOCK_TICK` を止めた(SPEC-v0.2 IX9 を取り下げ。ユーザーの指示)。長押しの確定の振動と設定 `Allow Haptic Feedback` は従来どおり。[索引の振動の削除]

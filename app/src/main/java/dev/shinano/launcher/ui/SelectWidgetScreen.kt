@@ -53,7 +53,7 @@ import dev.shinano.launcher.data.WidgetProvider
 import dev.shinano.launcher.domain.AppEntry
 import dev.shinano.launcher.domain.IndexLayout
 import dev.shinano.launcher.domain.IndexSymbol
-import dev.shinano.launcher.ui.theme.HomeColors
+import dev.shinano.launcher.ui.theme.SurfaceColors
 import kotlinx.coroutines.launch
 
 /**
@@ -107,14 +107,14 @@ fun SelectWidgetScreen(
                 item(key = "title") {
                     BasicText(
                         text = stringResource(R.string.select_widget_title),
-                        style = TextStyle(color = HomeColors.Text, fontSize = 52.sp, lineHeight = 66.sp, shadow = HomeColors.TextShadow),
+                        style = TextStyle(color = SurfaceColors.Text, fontSize = 52.sp, lineHeight = 66.sp, shadow = SurfaceColors.TextShadow),
                         modifier = Modifier.padding(start = 8.dp),
                     )
                 }
                 item(key = "desc") {
                     BasicText(
                         text = stringResource(R.string.select_widget_desc),
-                        style = TextStyle(color = HomeColors.SubText, fontSize = 14.sp, lineHeight = 20.sp, shadow = HomeColors.TextShadow),
+                        style = TextStyle(color = SurfaceColors.SubText, fontSize = 14.sp, lineHeight = 20.sp, shadow = SurfaceColors.TextShadow),
                         modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
                     )
                 }
@@ -162,16 +162,16 @@ private fun WidgetAppRow(pkg: String, label: String, count: Int, expanded: Boole
         Column(Modifier.weight(1f)) {
             BasicText(
                 text = label,
-                style = TextStyle(color = HomeColors.Text, fontSize = 16.sp, lineHeight = 22.8.sp, shadow = HomeColors.TextShadow),
+                style = TextStyle(color = SurfaceColors.Text, fontSize = 16.sp, lineHeight = 22.8.sp, shadow = SurfaceColors.TextShadow),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             BasicText(
                 text = if (count == 1) stringResource(R.string.select_widget_count_one) else stringResource(R.string.select_widget_count_many, count),
-                style = TextStyle(color = HomeColors.SubText, fontSize = 13.sp, lineHeight = 18.sp, shadow = HomeColors.TextShadow),
+                style = TextStyle(color = SurfaceColors.SubText, fontSize = 13.sp, lineHeight = 18.sp, shadow = SurfaceColors.TextShadow),
             )
         }
-        BasicText(text = if (expanded) "⌃" else "⌄", style = TextStyle(color = HomeColors.SubText, fontSize = 16.sp))
+        BasicText(text = if (expanded) "⌃" else "⌄", style = TextStyle(color = SurfaceColors.SubText, fontSize = 16.sp))
     }
 }
 
@@ -206,8 +206,8 @@ private fun WidgetPreviewCard(provider: WidgetProvider, onClick: () -> Unit) {
             )
             Spacer(Modifier.height(10.dp))
         }
-        BasicText(text = provider.label, style = TextStyle(color = HomeColors.Text, fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        BasicText(text = provider.sizeCells, style = TextStyle(color = HomeColors.SubText, fontSize = 13.sp))
+        BasicText(text = provider.label, style = TextStyle(color = SurfaceColors.Text, fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(text = provider.sizeCells, style = TextStyle(color = SurfaceColors.SubText, fontSize = 13.sp))
     }
 }
 

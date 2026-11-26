@@ -85,7 +85,7 @@ import dev.shinano.launcher.domain.NotifSwipe
 import dev.shinano.launcher.domain.PopupPlacement
 import dev.shinano.launcher.domain.PopupTarget
 import dev.shinano.launcher.domain.ReplyStatus
-import dev.shinano.launcher.ui.theme.HomeColors
+import dev.shinano.launcher.ui.theme.SurfaceColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -244,14 +244,14 @@ private fun Header(app: AppEntry, hasNotifs: Boolean, onLaunchApp: () -> Unit, o
                 val w = size.width
                 val sw = w * 0.1f
                 // 外へ出る矢印(右上向き)。
-                drawLine(Color.White, Offset(w * 0.30f, w * 0.70f), Offset(w * 0.82f, w * 0.18f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(SurfaceColors.Text, Offset(w * 0.30f, w * 0.70f), Offset(w * 0.82f, w * 0.18f), strokeWidth = sw, cap = StrokeCap.Round)
                 val head = Path().apply { moveTo(w * 0.46f, w * 0.18f); lineTo(w * 0.82f, w * 0.18f); lineTo(w * 0.82f, w * 0.54f) }
-                drawPath(head, Color.White, style = Stroke(width = sw, cap = StrokeCap.Round))
+                drawPath(head, SurfaceColors.Text, style = Stroke(width = sw, cap = StrokeCap.Round))
             }
             Spacer(Modifier.width(10.dp))
             BasicText(
                 text = app.label,
-                style = TextStyle(color = HomeColors.Text, fontSize = 17.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = SurfaceColors.Text, fontSize = 17.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -267,9 +267,9 @@ private fun Header(app: AppEntry, hasNotifs: Boolean, onLaunchApp: () -> Unit, o
                 Canvas(Modifier.size(24.dp)) {
                     val u = size.width / 24f
                     val sw = 2f * u
-                    drawLine(Color.White, Offset(7f * u, 6f * u), Offset(21f * u, 6f * u), strokeWidth = sw, cap = StrokeCap.Round)
-                    drawLine(Color.White, Offset(3f * u, 12f * u), Offset(21f * u, 12f * u), strokeWidth = sw, cap = StrokeCap.Round)
-                    drawLine(Color.White, Offset(7f * u, 18f * u), Offset(21f * u, 18f * u), strokeWidth = sw, cap = StrokeCap.Round)
+                    drawLine(SurfaceColors.Text, Offset(7f * u, 6f * u), Offset(21f * u, 6f * u), strokeWidth = sw, cap = StrokeCap.Round)
+                    drawLine(SurfaceColors.Text, Offset(3f * u, 12f * u), Offset(21f * u, 12f * u), strokeWidth = sw, cap = StrokeCap.Round)
+                    drawLine(SurfaceColors.Text, Offset(7f * u, 18f * u), Offset(21f * u, 18f * u), strokeWidth = sw, cap = StrokeCap.Round)
                 }
             }
         }
@@ -287,7 +287,7 @@ private fun NotificationItem(n: NotifSnapshot, status: ReplyStatus?, showReplyBu
     val offset = remember(n.key) { Animatable(0f) }
     val onDismiss by rememberUpdatedState { actions.onDismiss(n) }
     val sent = status is ReplyStatus.Sent
-    val textColor = if (sent) HomeColors.Faint else HomeColors.Text
+    val textColor = if (sent) SurfaceColors.Faint else SurfaceColors.Text
     val age = remember(n.postedAt) { NotifFormat.age(n.postedAt, System.currentTimeMillis()) }
     val title = n.title?.takeIf { it.isNotBlank() } ?: n.packageName
     val buttons = n.actions.filter { it.title.isNotBlank() && (!it.isReply || showReplyButton) }
@@ -334,11 +334,11 @@ private fun NotificationItem(n: NotifSnapshot, status: ReplyStatus?, showReplyBu
             ) {
                 Canvas(Modifier.size(18.dp)) {
                     val w = size.width
-                    drawLine(Color.White, Offset(w * 0.2f, w * 0.2f), Offset(w * 0.8f, w * 0.8f), strokeWidth = w * 0.12f, cap = StrokeCap.Round)
-                    drawLine(Color.White, Offset(w * 0.8f, w * 0.2f), Offset(w * 0.2f, w * 0.8f), strokeWidth = w * 0.12f, cap = StrokeCap.Round)
+                    drawLine(DISMISS_INK, Offset(w * 0.2f, w * 0.2f), Offset(w * 0.8f, w * 0.8f), strokeWidth = w * 0.12f, cap = StrokeCap.Round)
+                    drawLine(DISMISS_INK, Offset(w * 0.8f, w * 0.2f), Offset(w * 0.2f, w * 0.8f), strokeWidth = w * 0.12f, cap = StrokeCap.Round)
                 }
                 Spacer(Modifier.width(8.dp))
-                BasicText(text = stringResource(R.string.notif_dismiss), style = TextStyle(color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium))
+                BasicText(text = stringResource(R.string.notif_dismiss), style = TextStyle(color = DISMISS_INK, fontSize = 16.sp, fontWeight = FontWeight.Medium))
             }
         }
         Column(
@@ -366,7 +366,7 @@ private fun NotificationItem(n: NotifSnapshot, status: ReplyStatus?, showReplyBu
                     BasicText(
                         text = n.text,
                         style = TextStyle(
-                            color = if (sent) HomeColors.Faint else HomeColors.SubText,
+                            color = if (sent) SurfaceColors.Faint else SurfaceColors.SubText,
                             fontSize = 14.sp,
                             lineHeight = PopupPlacement.NOTIF_LINE.sp,
                             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
@@ -449,7 +449,7 @@ private fun ReplyBar(
     if (status is ReplyStatus.Sent) {
         BasicText(
             text = stringResource(R.string.reply_sent),
-            style = TextStyle(color = HomeColors.Faint, fontSize = 14.sp),
+            style = TextStyle(color = SurfaceColors.Faint, fontSize = 14.sp),
             modifier = Modifier.padding(start = 16.dp, bottom = 16.dp),
         )
         return
@@ -460,15 +460,15 @@ private fun ReplyBar(
         if (status is ReplyStatus.Failed) {
             BasicText(
                 text = stringResource(R.string.reply_failed),
-                style = TextStyle(color = HomeColors.Text, fontSize = 13.sp),
+                style = TextStyle(color = SurfaceColors.Text, fontSize = 13.sp),
                 modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
             )
         }
         BasicTextField(
             state = draft,
             lineLimits = TextFieldLineLimits.SingleLine,
-            textStyle = TextStyle(color = HomeColors.Text, fontSize = 16.sp),
-            cursorBrush = SolidColor(HomeColors.Text),
+            textStyle = TextStyle(color = SurfaceColors.Text, fontSize = 16.sp),
+            cursorBrush = SolidColor(SurfaceColors.Text),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             onKeyboardAction = { if (canSend) onSend() },
             modifier = Modifier.fillMaxWidth().height(PopupPlacement.REPLY_HEIGHT.dp).focusRequester(focus),
@@ -483,7 +483,7 @@ private fun ReplyBar(
                 ) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (draft.text.isEmpty()) {
-                            BasicText(text = stringResource(R.string.reply_hint), style = TextStyle(color = HomeColors.SubText, fontSize = 16.sp))
+                            BasicText(text = stringResource(R.string.reply_hint), style = TextStyle(color = SurfaceColors.SubText, fontSize = 16.sp))
                         }
                         inner()
                     }
@@ -497,7 +497,7 @@ private fun ReplyBar(
                         Canvas(Modifier.size(20.dp)) {
                             val w = size.width
                             val plane = Path().apply { moveTo(w * 0.05f, w * 0.1f); lineTo(w * 0.97f, w * 0.5f); lineTo(w * 0.05f, w * 0.9f); lineTo(w * 0.25f, w * 0.5f); close() }
-                            drawPath(plane, if (canSend) REPLY_BORDER else HomeColors.Faint)
+                            drawPath(plane, if (canSend) REPLY_BORDER else SurfaceColors.Faint)
                         }
                     }
                 }
@@ -518,13 +518,13 @@ private fun ShortcutRow(entry: ShortcutEntry, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // アイコン 38 dp。白い角丸の下地に、ショートカットのアイコンを載せる。
-        Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(SHORTCUT_ICON_BASE), contentAlignment = Alignment.Center) {
             entry.icon?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.size(30.dp)) }
         }
         Spacer(Modifier.width(24.dp))
         BasicText(
             text = entry.label,
-            style = TextStyle(color = HomeColors.Text, fontSize = 16.sp),
+            style = TextStyle(color = SurfaceColors.Text, fontSize = 16.sp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -548,7 +548,7 @@ private fun OtherAppRow(app: AppEntry, onClick: () -> Unit) {
         Spacer(Modifier.width(24.dp))
         BasicText(
             text = app.label,
-            style = TextStyle(color = HomeColors.Text, fontSize = 16.sp),
+            style = TextStyle(color = SurfaceColors.Text, fontSize = 16.sp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -586,6 +586,12 @@ private const val WIDGET_MAX_HEIGHT = 280f
 
 private val CARD_FILL = Color(0xFF0A122A)
 private val DISMISS_FILL = Color(0xFF3D7BFF)
+
+/** `Dismiss` の青い地の上の文字・× の色(面の色。壁紙の色調に従わない)。 */
+private val DISMISS_INK = Color.White
+
+/** ショートカットのアイコンの白い角丸の下地(PU2。面の色。壁紙の色調に従わない)。 */
+private val SHORTCUT_ICON_BASE = Color.White
 private val BUTTON_FILL = Color(0xFF16275A)
 private val BUTTON_TEXT = Color(0xFF8DB3FF)
 private val REPLY_BORDER = Color(0xFF6C9BFF)

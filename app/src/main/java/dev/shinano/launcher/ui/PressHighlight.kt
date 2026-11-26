@@ -20,7 +20,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
-import dev.shinano.launcher.ui.theme.HomeColors
+import dev.shinano.launcher.ui.theme.LocalHomeTone
 import kotlin.math.hypot
 import kotlin.math.max
 
@@ -33,6 +33,7 @@ import kotlin.math.max
  */
 @Composable
 fun Modifier.pressHighlight(): Modifier {
+    val tone = LocalHomeTone.current
     var pressed by remember { mutableStateOf(false) }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val spread = remember { Animatable(0f) }
@@ -55,7 +56,7 @@ fun Modifier.pressHighlight(): Modifier {
                 val maxRadius = hypot(max(origin.x, size.width - origin.x), max(origin.y, size.height - origin.y))
                 clipPath(clip) {
                     drawCircle(
-                        color = HomeColors.Highlight,
+                        color = tone.highlight,
                         radius = maxRadius * spread.value,
                         center = origin,
                         alpha = fade.value,

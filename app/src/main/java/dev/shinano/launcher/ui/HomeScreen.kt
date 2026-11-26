@@ -66,7 +66,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
-import dev.shinano.launcher.ui.theme.HomeColors
+import dev.shinano.launcher.ui.theme.LocalHomeTone
+import dev.shinano.launcher.ui.theme.OnDarkSurface
+import dev.shinano.launcher.ui.theme.SurfaceColors
+import dev.shinano.launcher.ui.theme.animatedHomeTone
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -82,13 +85,18 @@ import dev.shinano.launcher.domain.EditPopupModel
 import dev.shinano.launcher.data.WidgetApp
 import dev.shinano.launcher.domain.SheetTarget
 import dev.shinano.launcher.data.StatusBarController
+import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.Overlay
+import dev.shinano.launcher.domain.Tone
 import dev.shinano.launcher.settings.SettingsActivity
 import kotlinx.coroutines.flow.first
 
 @Composable
 fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // 壁紙に応じた色調(SPEC-M16)。補間した色を `LocalHomeTone` で、壁紙の上に直接描く要素へ配る。
+    val wallpaperTone by AppContainer.wallpaperTone.tone.collectAsStateWithLifecycle()
+    val homeTone = animatedHomeTone(wallpaperTone)
     val allAppsOpen = state.nav.overlay == Overlay.AllApps
     val searchOpen = state.nav.overlay == Overlay.Search
 
@@ -214,8 +222,9 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     SideEffect {
         activity?.window?.let { w ->
             WindowInsetsControllerCompat(w, w.decorView).apply {
-                isAppearanceLightStatusBars = false
-                isAppearanceLightNavigationBars = false
+                // TN9: Dark(明るい壁紙)のときは、暗い色のアイコン(`isAppearanceLight*` が true)。
+                isAppearanceLightStatusBars = wallpaperTone == Tone.Dark
+                isAppearanceLightNavigationBars = wallpaperTone == Tone.Dark
             }
         }
     }
@@ -252,6 +261,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     // 設定(ST3・ST4): アイコンの形と、Shinano 自身の振動を、下のすべての部品に効かせる。
     val settings = state.settings
     androidx.compose.runtime.CompositionLocalProvider(
+        LocalHomeTone provides homeTone,
         LocalIconShape provides settings.iconShape,
         LocalHapticsEnabled provides settings.allowHaptics,
         androidx.compose.ui.platform.LocalHapticFeedback provides if (settings.allowHaptics) androidx.compose.ui.platform.LocalHapticFeedback.current else NoHaptics,
@@ -325,20 +335,23 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .height(HomeMetrics.StatusScrimHeight)
-                .background(Brush.verticalGradient(listOf(HomeColors.StatusScrim, Color.Transparent))),
+                .background(Brush.verticalGradient(listOf(homeTone.statusScrim, Color.Transparent))),
         )
 
         // `Edit favorites`(LP5)。
         if (editOpen || editMounted) {
             (state.editFavorites ?: lastEdit)?.let { model ->
-                EditFavoritesScreen(
-                    model = model,
-                    progress = { editProgress.value },
-                    onAdd = viewModel::addFavorite,
-                    onRemove = viewModel::removeFavorite,
-                    onCommitOrder = viewModel::setFavoriteOrder,
-                    onDone = viewModel::closeEditFavorites,
-                )
+                // 背景を持つ面なので、壁紙の色調にかかわらず白系のまま(SPEC-M16 第 3 節)。
+                OnDarkSurface {
+                    EditFavoritesScreen(
+                        model = model,
+                        progress = { editProgress.value },
+                        onAdd = viewModel::addFavorite,
+                        onRemove = viewModel::removeFavorite,
+                        onCommitOrder = viewModel::setFavoriteOrder,
+                        onDone = viewModel::closeEditFavorites,
+                    )
+                }
             }
         }
 
@@ -346,27 +359,33 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         if (editPopupOpen || editPopupMounted) {
             (state.editPopup ?: lastEditPopup)?.let { model ->
                 val host = model.host.packageName
-                EditPopupScreen(
-                    model = model,
-                    shortcutsSubtitle = state.editPopupShortcutsSubtitle,
-                    // `Select a widget` が重なる間は、下の画面を消す(透けて二重に見えないように)。
-                    progress = { editPopupProgress.value * (1f - widgetProgress.value) },
-                    onToggleShortcuts = { viewModel.toggleShortcuts(host) },
-                    onAddApp = { viewModel.addPopupApp(host, it) },
-                    onRemoveApp = { viewModel.removePopupApp(host, it) },
-                    onAddWidget = viewModel::openSelectWidget,
-                    onRemoveWidget = { viewModel.removeWidget(host, it) },
-                    onDone = viewModel::closeEditPopup,
-                )
+                // 背景を持つ面なので、壁紙の色調にかかわらず白系のまま(SPEC-M16 第 3 節)。
+                OnDarkSurface {
+                    EditPopupScreen(
+                        model = model,
+                        shortcutsSubtitle = state.editPopupShortcutsSubtitle,
+                        // `Select a widget` が重なる間は、下の画面を消す(透けて二重に見えないように)。
+                        progress = { editPopupProgress.value * (1f - widgetProgress.value) },
+                        onToggleShortcuts = { viewModel.toggleShortcuts(host) },
+                        onAddApp = { viewModel.addPopupApp(host, it) },
+                        onRemoveApp = { viewModel.removePopupApp(host, it) },
+                        onAddWidget = viewModel::openSelectWidget,
+                        onRemoveWidget = { viewModel.removeWidget(host, it) },
+                        onDone = viewModel::closeEditPopup,
+                    )
+                }
             }
         }
         if (widgetOpen || widgetMounted) {
-            SelectWidgetScreen(
-                apps = state.widgetApps.ifEmpty { lastWidgetApps },
-                appsByPackage = remember(state.allApps) { state.allApps.associateBy { it.packageName } },
-                progress = { widgetProgress.value },
-                onSelect = viewModel::addWidget,
-            )
+            // 背景を持つ面なので、壁紙の色調にかかわらず白系のまま(SPEC-M16 第 3 節)。
+            OnDarkSurface {
+                SelectWidgetScreen(
+                    apps = state.widgetApps.ifEmpty { lastWidgetApps },
+                    appsByPackage = remember(state.allApps) { state.allApps.associateBy { it.packageName } },
+                    progress = { widgetProgress.value },
+                    onSelect = viewModel::addWidget,
+                )
+            }
         }
 
         // 右端の索引(IX1)。ホームにも全アプリ一覧にも同じ部品を出し、触れると一覧に切り替わる(IX6)。
@@ -389,18 +408,21 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             if (t != null && app != null) {
                 val cfg = state.popupConfigs[app.packageName] ?: PopupConfig()
                 val byPkg = remember(state.allApps) { state.allApps.associateBy { it.packageName } }
-                PopupCard(
-                    app = app,
-                    target = t,
-                    notifs = state.notifByPkg[app.packageName].orEmpty(),
-                    shortcuts = if (cfg.shortcutsHidden) emptyList() else state.popupShortcuts,
-                    otherApps = cfg.apps.mapNotNull { byPkg[it] },
-                    widgetIds = cfg.widgets,
-                    replyStatus = state.replyStatus,
-                    draftFor = viewModel::draftFor,
-                    progress = { popupProgress.value },
-                    actions = popupActions,
-                )
+                // 背景を持つ面なので、壁紙の色調にかかわらず白系のまま(SPEC-M16 第 3 節)。
+                OnDarkSurface {
+                    PopupCard(
+                        app = app,
+                        target = t,
+                        notifs = state.notifByPkg[app.packageName].orEmpty(),
+                        shortcuts = if (cfg.shortcutsHidden) emptyList() else state.popupShortcuts,
+                        otherApps = cfg.apps.mapNotNull { byPkg[it] },
+                        widgetIds = cfg.widgets,
+                        replyStatus = state.replyStatus,
+                        draftFor = viewModel::draftFor,
+                        progress = { popupProgress.value },
+                        actions = popupActions,
+                    )
+                }
             }
         }
 
@@ -409,20 +431,23 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             val t = sheetTarget ?: lastSheet
             val app = t?.let { target -> state.allApps.firstOrNull { it.packageName == target.packageName } }
             if (t != null && app != null) {
-                ActionSheet(
-                    app = app,
-                    target = t,
-                    isFavorite = app.packageName in state.favoritePackages,
-                    progress = { sheetProgress.value },
-                    onClose = viewModel::closeSheet,
-                    onFavorite = { viewModel.addFavoriteAndClose(app.packageName) },
-                    onEditFavorites = viewModel::openEditFavorites,
-                    onEditPopup = { viewModel.openEditPopup(app.packageName) },
-                    onAppInfo = { viewModel.openAppInfoAndClose(app.packageName) },
-                    onUninstall = { viewModel.uninstallAndClose(app.packageName) },
-                    onHide = { viewModel.hideApp(app.packageName) },
-                    onSettings = { SettingsActivity.start(context); viewModel.closeSheet() },
-                )
+                // 背景を持つ面なので、壁紙の色調にかかわらず白系のまま(SPEC-M16 第 3 節)。
+                OnDarkSurface {
+                    ActionSheet(
+                        app = app,
+                        target = t,
+                        isFavorite = app.packageName in state.favoritePackages,
+                        progress = { sheetProgress.value },
+                        onClose = viewModel::closeSheet,
+                        onFavorite = { viewModel.addFavoriteAndClose(app.packageName) },
+                        onEditFavorites = viewModel::openEditFavorites,
+                        onEditPopup = { viewModel.openEditPopup(app.packageName) },
+                        onAppInfo = { viewModel.openAppInfoAndClose(app.packageName) },
+                        onUninstall = { viewModel.uninstallAndClose(app.packageName) },
+                        onHide = { viewModel.hideApp(app.packageName) },
+                        onSettings = { SettingsActivity.start(context); viewModel.closeSheet() },
+                    )
+                }
             }
         }
     }
@@ -435,10 +460,10 @@ private fun NotifAccessBand() {
     val context = LocalContext.current
     BasicText(
         text = stringResource(R.string.notif_enable_band),
-        style = TextStyle(color = HomeColors.Text, fontSize = 16.sp, shadow = HomeColors.TextShadow),
+        style = TextStyle(color = SurfaceColors.Text, fontSize = 16.sp, shadow = SurfaceColors.TextShadow),
         modifier = Modifier
             .fillMaxWidth()
-            .background(HomeColors.Band)
+            .background(SurfaceColors.Band)
             .clickable {
                 try {
                     context.startActivity(
@@ -484,7 +509,7 @@ private fun FavoritesList(
             item(key = "empty") {
                 BasicText(
                     text = stringResource(R.string.favorites_empty),
-                    style = TextStyle(color = HomeColors.SubText, fontSize = 16.sp, shadow = HomeColors.TextShadow),
+                    style = TextStyle(color = LocalHomeTone.current.subText, fontSize = 16.sp, shadow = LocalHomeTone.current.shadow),
                     modifier = Modifier.padding(start = HomeMetrics.RowIconStart, end = HomeMetrics.RowEnd, top = 8.dp, bottom = 8.dp),
                 )
             }

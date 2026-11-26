@@ -48,7 +48,8 @@ import dev.shinano.launcher.domain.AppEntry
 import dev.shinano.launcher.domain.IndexLayout
 import dev.shinano.launcher.domain.IndexPhase
 import dev.shinano.launcher.domain.IndexSymbol
-import dev.shinano.launcher.ui.theme.HomeColors
+import dev.shinano.launcher.ui.theme.LocalHomeTone
+import dev.shinano.launcher.ui.theme.SurfaceColors
 
 /** 全アプリ一覧の見出しの高さと文字(SPEC-v0.2 DR2): 高さ 43.2 dp、約 21 sp。 */
 private val HeadingHeight = 43.2.dp
@@ -142,7 +143,8 @@ fun AllAppsOverlay(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = SCRIM_MAX_ALPHA * progress() }
-                .background(Color.Black)
+                // TN5: Light は黒、Dark は白(不透明度は同じ)。
+                .background(LocalHomeTone.current.veil)
                 .pointerInput(Unit) { detectTapGestures { } },
         )
 
@@ -183,13 +185,14 @@ fun AllAppsOverlay(
     }
 }
 
-/** 見出し(DR2): 高さ 43.2 dp、約 21 sp、白(影つき)、文字の左端は列の左から 8 dp(x≈48 dp)。 */
+/** 見出し(DR2): 高さ 43.2 dp、約 21 sp、主な文字の色(Light は白。影つき)、文字の左端は列の左から 8 dp(x≈48 dp)。 */
 @Composable
 private fun SectionHeading(text: String, modifier: Modifier = Modifier) {
+    val tone = LocalHomeTone.current
     Box(modifier.fillMaxWidth().height(HeadingHeight).padding(start = 8.dp), contentAlignment = Alignment.CenterStart) {
         BasicText(
             text = text,
-            style = TextStyle(color = HomeColors.Text, fontSize = 21.sp, fontWeight = FontWeight.Medium, shadow = HomeColors.TextShadow),
+            style = TextStyle(color = tone.text, fontSize = 21.sp, fontWeight = FontWeight.Medium, shadow = tone.shadow),
             maxLines = 1,
         )
     }
@@ -201,10 +204,11 @@ private fun SectionHeading(text: String, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun OwnItem(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val tone = LocalHomeTone.current
     Box(modifier.fillMaxWidth().height(HomeMetrics.RowHeight).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick).padding(start = HomeMetrics.RowLabelStart), contentAlignment = Alignment.CenterStart) {
         BasicText(
             text = stringResource(R.string.own_settings_item),
-            style = TextStyle(color = HomeColors.Text, fontSize = 16.sp, shadow = HomeColors.TextShadow),
+            style = TextStyle(color = tone.text, fontSize = 16.sp, shadow = tone.shadow),
             maxLines = 1,
         )
     }
@@ -228,8 +232,8 @@ private fun SearchButton(visible: Boolean, onClick: () -> Unit, modifier: Modifi
     ) {
         Canvas(Modifier.size(24.dp)) {
             val w = size.width
-            drawCircle(Color.White, radius = w * 0.32f, center = Offset(w * 0.43f, w * 0.43f), style = Stroke(width = w * 0.09f))
-            drawLine(Color.White, Offset(w * 0.67f, w * 0.67f), Offset(w * 0.9f, w * 0.9f), strokeWidth = w * 0.09f, cap = StrokeCap.Round)
+            drawCircle(SurfaceColors.Text, radius = w * 0.32f, center = Offset(w * 0.43f, w * 0.43f), style = Stroke(width = w * 0.09f))
+            drawLine(SurfaceColors.Text, Offset(w * 0.67f, w * 0.67f), Offset(w * 0.9f, w * 0.9f), strokeWidth = w * 0.09f, cap = StrokeCap.Round)
         }
     }
 }

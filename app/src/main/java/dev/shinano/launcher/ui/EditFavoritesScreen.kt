@@ -60,7 +60,7 @@ import dev.shinano.launcher.domain.EditFavoritesModel
 import dev.shinano.launcher.domain.FavoritesOps
 import dev.shinano.launcher.domain.IndexLayout
 import dev.shinano.launcher.domain.IndexSymbol
-import dev.shinano.launcher.ui.theme.HomeColors
+import dev.shinano.launcher.ui.theme.SurfaceColors
 import kotlinx.coroutines.launch
 
 /**
@@ -135,7 +135,7 @@ fun EditFavoritesScreen(
                 item(key = "title") {
                     BasicText(
                         text = stringResource(R.string.edit_favorites_title),
-                        style = TextStyle(color = HomeColors.Text, fontSize = 52.sp, lineHeight = 66.sp, shadow = HomeColors.TextShadow),
+                        style = TextStyle(color = SurfaceColors.Text, fontSize = 52.sp, lineHeight = 66.sp, shadow = SurfaceColors.TextShadow),
                         modifier = Modifier.padding(start = 8.dp),
                     )
                 }
@@ -143,12 +143,12 @@ fun EditFavoritesScreen(
                     Column(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp)) {
                         BasicText(
                             text = stringResource(R.string.edit_favorites_desc1),
-                            style = TextStyle(color = HomeColors.SubText, fontSize = 14.sp, lineHeight = 20.sp, shadow = HomeColors.TextShadow),
+                            style = TextStyle(color = SurfaceColors.SubText, fontSize = 14.sp, lineHeight = 20.sp, shadow = SurfaceColors.TextShadow),
                         )
                         Spacer(Modifier.height(6.dp))
                         BasicText(
                             text = stringResource(R.string.edit_favorites_desc2),
-                            style = TextStyle(color = HomeColors.SubText, fontSize = 14.sp, lineHeight = 20.sp, shadow = HomeColors.TextShadow),
+                            style = TextStyle(color = SurfaceColors.SubText, fontSize = 14.sp, lineHeight = 20.sp, shadow = SurfaceColors.TextShadow),
                         )
                     }
                 }
@@ -227,7 +227,7 @@ internal fun SectionLabel(text: String) {
     Box(Modifier.fillMaxWidth().height(38.4.dp).padding(start = 8.dp), contentAlignment = Alignment.CenterStart) {
         BasicText(
             text = text,
-            style = TextStyle(color = HomeColors.Text, fontSize = 20.sp, fontWeight = FontWeight.Medium, shadow = HomeColors.TextShadow),
+            style = TextStyle(color = SurfaceColors.Text, fontSize = 20.sp, fontWeight = FontWeight.Medium, shadow = SurfaceColors.TextShadow),
         )
     }
 }
@@ -250,7 +250,7 @@ private fun SelectedRow(app: AppEntry, onToggle: () -> Unit, dragModifier: Modif
         Spacer(Modifier.width(37.dp))
         BasicText(
             text = app.label,
-            style = TextStyle(color = HomeColors.Text, fontSize = 16.sp, shadow = HomeColors.TextShadow),
+            style = TextStyle(color = SurfaceColors.Text, fontSize = 16.sp, shadow = SurfaceColors.TextShadow),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -260,7 +260,7 @@ private fun SelectedRow(app: AppEntry, onToggle: () -> Unit, dragModifier: Modif
             Canvas(Modifier.size(20.dp)) {
                 for (i in 0..2) {
                     val y = size.height * (0.25f + 0.25f * i)
-                    drawLine(HomeColors.SubText, Offset(0f, y), Offset(size.width, y), strokeWidth = size.height * 0.08f, cap = StrokeCap.Round)
+                    drawLine(SurfaceColors.SubText, Offset(0f, y), Offset(size.width, y), strokeWidth = size.height * 0.08f, cap = StrokeCap.Round)
                 }
             }
         }
@@ -286,13 +286,13 @@ internal fun SuggestionRow(app: AppEntry, subtitle: String, onToggle: () -> Unit
         Column(Modifier.weight(1f)) {
             BasicText(
                 text = app.label,
-                style = TextStyle(color = HomeColors.Text, fontSize = 16.sp, lineHeight = 22.8.sp, shadow = HomeColors.TextShadow),
+                style = TextStyle(color = SurfaceColors.Text, fontSize = 16.sp, lineHeight = 22.8.sp, shadow = SurfaceColors.TextShadow),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             BasicText(
                 text = subtitle,
-                style = TextStyle(color = HomeColors.SubText, fontSize = 13.sp, lineHeight = 18.sp, shadow = HomeColors.TextShadow),
+                style = TextStyle(color = SurfaceColors.SubText, fontSize = 13.sp, lineHeight = 18.sp, shadow = SurfaceColors.TextShadow),
                 maxLines = 1,
             )
         }
@@ -312,7 +312,7 @@ internal fun Checkbox(checked: Boolean) {
             }
             drawPath(path, CHECK_INK, style = Stroke(width = w * 0.11f, cap = StrokeCap.Round))
         } else {
-            drawRoundRect(HomeColors.Text, topLeft = Offset(w * 0.05f, w * 0.05f), size = Size(w * 0.9f, w * 0.9f), cornerRadius = corner, style = Stroke(width = w * 0.1f))
+            drawRoundRect(SurfaceColors.Text, topLeft = Offset(w * 0.05f, w * 0.05f), size = Size(w * 0.9f, w * 0.9f), cornerRadius = corner, style = Stroke(width = w * 0.1f))
         }
     }
 }

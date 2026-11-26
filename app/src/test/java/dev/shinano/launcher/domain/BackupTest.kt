@@ -75,6 +75,23 @@ class BackupTest {
         assertEquals(PopupConfig(widgets = listOf(6)), m["z"])
     }
 
+    // --- Text color(M16) ---
+    @Test fun backup_includesTextTone() {
+        val d = BackupOps.create(emptyList(), emptySet(), emptyMap(), Settings(textTone = TextToneSetting.Dark), UsageData())
+        val back = (BackupCodec.decode(BackupCodec.encode(d)) as BackupDecoded.Ok).doc
+        assertEquals(TextToneSetting.Dark, back.settings.textTone)
+        assertTrue(BackupCodec.encode(d).contains("\"textTone\": \"dark\""))
+    }
+
+    @Test fun backup_withoutTextTone_restoresAsAuto_withTheSameVersion() {
+        // M16 より前のバックアップ(textTone がない。版番号は 1 のまま)。
+        val old = """{"app":"shinano-launcher","version":1,"favorites":["a"],"settings":{"showBattery":true,"iconShape":"CIRCLE"}}"""
+        val ok = BackupCodec.decode(old) as BackupDecoded.Ok
+        assertEquals(TextToneSetting.Auto, ok.doc.settings.textTone)
+        assertTrue(ok.doc.settings.showBattery)
+        assertEquals(1, BackupCodec.VERSION)
+    }
+
     // --- メディアの条件(MD1) ---
     private fun cand(key: String, phase: MediaRules.Phase, pausedSince: Long? = null, changed: Long = 0) =
         MediaRules.Candidate(key, phase, pausedSince, changed)

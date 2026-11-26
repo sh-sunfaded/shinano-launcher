@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.sp
 import dev.shinano.launcher.R
 import dev.shinano.launcher.domain.AppEntry
 import dev.shinano.launcher.domain.SheetTarget
-import dev.shinano.launcher.ui.theme.HomeColors
+import dev.shinano.launcher.ui.theme.SurfaceColors
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -125,7 +125,7 @@ fun ActionSheet(
                 Spacer(Modifier.width(16.dp))
                 BasicText(
                     text = app.label,
-                    style = TextStyle(color = HomeColors.Text, fontSize = 24.sp),
+                    style = TextStyle(color = SurfaceColors.Text, fontSize = 24.sp),
                     maxLines = 1,
                 )
             }
@@ -202,9 +202,9 @@ private fun SheetCard(
         }
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
-            BasicText(text = label, style = TextStyle(color = HomeColors.Text, fontSize = 16.sp), maxLines = 1)
+            BasicText(text = label, style = TextStyle(color = SurfaceColors.Text, fontSize = 16.sp), maxLines = 1)
             subtitle?.let {
-                BasicText(text = it, style = TextStyle(color = HomeColors.SubText, fontSize = 12.sp), maxLines = 2)
+                BasicText(text = it, style = TextStyle(color = SurfaceColors.SubText, fontSize = 12.sp), maxLines = 2)
             }
         }
         if (showChevron) {
@@ -214,7 +214,7 @@ private fun SheetCard(
                     if (chevronUp) { moveTo(w * 0.2f, w * 0.62f); lineTo(w * 0.5f, w * 0.34f); lineTo(w * 0.8f, w * 0.62f) }
                     else { moveTo(w * 0.2f, w * 0.38f); lineTo(w * 0.5f, w * 0.66f); lineTo(w * 0.8f, w * 0.38f) }
                 }
-                drawPath(path, HomeColors.SubText, style = Stroke(width = w * 0.1f, cap = StrokeCap.Round))
+                drawPath(path, SurfaceColors.SubText, style = Stroke(width = w * 0.1f, cap = StrokeCap.Round))
             }
         }
     }

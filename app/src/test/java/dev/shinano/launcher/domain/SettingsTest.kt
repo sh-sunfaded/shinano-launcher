@@ -59,4 +59,23 @@ class SettingsTest {
         assertEquals("m", SuggestedApp.pick(apps, emptySet(), emptySet(), mapOf("z" to 3.0, "m" to 3.0))?.packageName)
         assertNull(SuggestedApp.pick(emptyList(), emptySet(), emptySet(), emptyMap()))
     }
+
+    // --- Text color(M16) ---
+    @Test fun textTone_defaultIsAuto_andRoundTrips() {
+        assertEquals(TextToneSetting.Auto, Settings().textTone)
+        for (t in TextToneSetting.values()) assertEquals(t, SettingsCodec.decode(SettingsCodec.encode(Settings(textTone = t))).textTone)
+    }
+
+    @Test fun textTone_isStoredAsLowercaseStrings() {
+        val text = SettingsCodec.encode(Settings(textTone = TextToneSetting.Dark))
+        assertTrue(text.contains("\"textTone\":\"dark\""))
+    }
+
+    @Test fun textTone_brokenOrMissingValueIsAuto() {
+        assertEquals(TextToneSetting.Auto, SettingsCodec.decode("""{"version":1,"settings":{"textTone":"purple","showBattery":true}}""").textTone)
+        assertEquals(TextToneSetting.Auto, SettingsCodec.decode("""{"version":1,"settings":{"textTone":5}}""").textTone)
+        assertEquals(TextToneSetting.Auto, SettingsCodec.decode("""{"version":1,"settings":{"showBattery":true}}""").textTone)
+        // 壊れた値があっても、ほかの項目は読める。
+        assertTrue(SettingsCodec.decode("""{"version":1,"settings":{"textTone":"purple","showBattery":true}}""").showBattery)
+    }
 }

@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.IconShape
 import dev.shinano.launcher.domain.Settings
+import dev.shinano.launcher.domain.TextToneSetting
 import dev.shinano.launcher.data.RestoreResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -163,6 +164,11 @@ fun SettingsHost(onExit: () -> Unit) {
                 item { NavRow("Smart Search", "Suggestions, calculator and swipe up", icon = false) { smartSearchOpen = true } }
             }
             Page.Look -> PageScaffold(page.title) {
+                // `Text color`(M16。SPEC-M16 第 4 節): アイコン形状の上。反映は即時。
+                item { SettingRow("Text color", "Match your wallpaper", icon = false, onClick = null) }
+                item { RadioRow("Auto", "Follow the brightness of your wallpaper", settings.textTone == TextToneSetting.Auto) { update { it.copy(textTone = TextToneSetting.Auto) } } }
+                item { RadioRow("Light", "White text", settings.textTone == TextToneSetting.Light) { update { it.copy(textTone = TextToneSetting.Light) } } }
+                item { RadioRow("Dark", "Dark text, for bright wallpapers", settings.textTone == TextToneSetting.Dark) { update { it.copy(textTone = TextToneSetting.Dark) } } }
                 item { SectionTitle("App icons") }
                 item { RadioRow("Default", "Use each app's own icon", settings.iconShape == IconShape.DEFAULT) { update { it.copy(iconShape = IconShape.DEFAULT) } } }
                 item { RadioRow("Circle", null, settings.iconShape == IconShape.CIRCLE) { update { it.copy(iconShape = IconShape.CIRCLE) } } }

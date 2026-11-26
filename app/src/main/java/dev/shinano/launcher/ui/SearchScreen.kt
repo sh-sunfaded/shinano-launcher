@@ -71,7 +71,9 @@ import androidx.compose.ui.unit.sp
 import dev.shinano.launcher.R
 import dev.shinano.launcher.domain.SearchRow
 import dev.shinano.launcher.domain.Subtitle
-import dev.shinano.launcher.ui.theme.HomeColors
+import dev.shinano.launcher.ui.theme.HomeTone
+import dev.shinano.launcher.ui.theme.LocalHomeTone
+import dev.shinano.launcher.ui.theme.SurfaceColors
 
 /**
  * 独立した検索画面(SPEC-v0.2 SR1〜SR9、根拠 C-01・C-03・C-04)。ホームの上に重なる Compose の状態で、[progress] が開閉(0〜1)。
@@ -126,7 +128,8 @@ fun SearchScreen(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = SCRIM_MAX_ALPHA * progress() }
-                .background(Color.Black)
+                // TN5: Light は黒、Dark は白(不透明度は同じ)。
+                .background(LocalHomeTone.current.veil)
                 .pointerInput(Unit) { detectTapGestures { } },
         )
 
@@ -169,8 +172,8 @@ fun SearchScreen(
             BasicTextField(
                 state = field,
                 lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = TextStyle(color = HomeColors.Text, fontSize = 18.sp),
-                cursorBrush = SolidColor(HomeColors.Text),
+                textStyle = TextStyle(color = SurfaceColors.Text, fontSize = 18.sp),
+                cursorBrush = SolidColor(SurfaceColors.Text),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 onKeyboardAction = { onSearch() },
                 modifier = Modifier.weight(1f).padding(start = 24.dp, end = 4.dp).focusRequester(focus), // 入力欄は 308 × 48 dp(x=48〜356)、⋮ は x=360〜
@@ -179,7 +182,7 @@ fun SearchScreen(
                         if (field.text.isEmpty()) {
                             BasicText(
                                 text = stringResource(R.string.search_hint),
-                                style = TextStyle(color = HomeColors.SubText, fontSize = 18.sp),
+                                style = TextStyle(color = SurfaceColors.SubText, fontSize = 18.sp),
                             )
                         }
                         inner()
@@ -207,6 +210,7 @@ private fun rowKey(row: SearchRow): String = when (row) {
 /** アプリの行(SR4): 高さ約 57 dp、アイコン 38 dp、ラベルは列の左から 64 dp(画面の x=104)。 */
 @Composable
 private fun SearchAppRow(row: SearchRow.App, onClick: () -> Unit) {
+    val tone = LocalHomeTone.current
     val noIndication = remember { MutableInteractionSource() }
     Row(
         Modifier
@@ -222,14 +226,14 @@ private fun SearchAppRow(row: SearchRow.App, onClick: () -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             BasicText(
                 text = row.app.label,
-                style = rowTextStyle(16.sp, 22.8.sp, HomeColors.Text),
+                style = rowTextStyle(16.sp, 22.8.sp, tone.text, tone),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             row.subtitle?.let {
                 BasicText(
                     text = subtitleText(it),
-                    style = rowTextStyle(13.sp, 20.sp, HomeColors.SubText),
+                    style = rowTextStyle(13.sp, 20.sp, tone.subText, tone),
                     maxLines = 1,
                 )
             }
@@ -240,6 +244,7 @@ private fun SearchAppRow(row: SearchRow.App, onClick: () -> Unit) {
 /** 電卓の行(SR5): アイコン 36 dp の角丸、結果の数字だけを約 24 sp で、x=104 dp から。 */
 @Composable
 private fun CalcRow(text: String) {
+    val tone = LocalHomeTone.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -264,7 +269,7 @@ private fun CalcRow(text: String) {
         Spacer(Modifier.width(CALC_ICON_LABEL_GAP))
         BasicText(
             text = text,
-            style = TextStyle(color = HomeColors.Text, fontSize = 24.sp, shadow = HomeColors.TextShadow),
+            style = TextStyle(color = tone.text, fontSize = 24.sp, shadow = tone.shadow),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -280,12 +285,12 @@ private fun subtitleText(s: Subtitle): String = stringResource(
     },
 )
 
-private fun rowTextStyle(size: androidx.compose.ui.unit.TextUnit, lineHeight: androidx.compose.ui.unit.TextUnit, color: Color) = TextStyle(
+private fun rowTextStyle(size: androidx.compose.ui.unit.TextUnit, lineHeight: androidx.compose.ui.unit.TextUnit, color: Color, tone: HomeTone) = TextStyle(
     color = color,
     fontSize = size,
     lineHeight = lineHeight,
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-    shadow = HomeColors.TextShadow,
+    shadow = tone.shadow,
 )
 
 /** 入力欄の右端の ⋮ ボタン(48 dp)。検索設定のシート(`Smart Search`)は設定画面と一緒に M13 で入る。それまでは何も起きない。 */
@@ -298,7 +303,7 @@ private fun MenuButton(onClick: () -> Unit) {
     ) {
         Canvas(Modifier.size(20.dp)) {
             val r = size.width * 0.09f
-            for (i in 0..2) drawCircle(HomeColors.Text, radius = r, center = Offset(size.width / 2f, size.height * (0.2f + 0.3f * i)))
+            for (i in 0..2) drawCircle(SurfaceColors.Text, radius = r, center = Offset(size.width / 2f, size.height * (0.2f + 0.3f * i)))
         }
     }
 }
@@ -319,11 +324,11 @@ private fun KeyboardButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         Canvas(Modifier.size(26.dp)) {
             // キーボードの記号(角丸の枠と、キーの点)。
             val w = size.width
-            drawRoundRect(Color.White, topLeft = Offset(0f, w * 0.18f), size = Size(w, w * 0.64f), cornerRadius = CornerRadius(w * 0.1f), style = Stroke(width = w * 0.08f))
+            drawRoundRect(SurfaceColors.Text, topLeft = Offset(0f, w * 0.18f), size = Size(w, w * 0.64f), cornerRadius = CornerRadius(w * 0.1f), style = Stroke(width = w * 0.08f))
             for (row in 0..1) for (col in 0..3) {
-                drawCircle(Color.White, radius = w * 0.045f, center = Offset(w * (0.2f + 0.2f * col), w * (0.36f + 0.16f * row)))
+                drawCircle(SurfaceColors.Text, radius = w * 0.045f, center = Offset(w * (0.2f + 0.2f * col), w * (0.36f + 0.16f * row)))
             }
-            drawLine(Color.White, Offset(w * 0.3f, w * 0.68f), Offset(w * 0.7f, w * 0.68f), strokeWidth = w * 0.07f, cap = StrokeCap.Round)
+            drawLine(SurfaceColors.Text, Offset(w * 0.3f, w * 0.68f), Offset(w * 0.7f, w * 0.68f), strokeWidth = w * 0.07f, cap = StrokeCap.Round)
         }
     }
 }

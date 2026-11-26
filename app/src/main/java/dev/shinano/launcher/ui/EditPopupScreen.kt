@@ -50,7 +50,7 @@ import dev.shinano.launcher.domain.AppEntry
 import dev.shinano.launcher.domain.EditPopupModel
 import dev.shinano.launcher.domain.IndexLayout
 import dev.shinano.launcher.domain.IndexSymbol
-import dev.shinano.launcher.ui.theme.HomeColors
+import dev.shinano.launcher.ui.theme.SurfaceColors
 import kotlinx.coroutines.launch
 
 /**
@@ -116,7 +116,7 @@ fun EditPopupScreen(
                 item(key = "title") {
                     BasicText(
                         text = stringResource(R.string.edit_popup_title, model.host.label),
-                        style = TextStyle(color = HomeColors.Text, fontSize = 52.sp, lineHeight = 66.sp, shadow = HomeColors.TextShadow),
+                        style = TextStyle(color = SurfaceColors.Text, fontSize = 52.sp, lineHeight = 66.sp, shadow = SurfaceColors.TextShadow),
                         modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
                     )
                 }
@@ -171,15 +171,15 @@ private fun AddWidgetRow(onClick: () -> Unit) {
     ) {
         Canvas(Modifier.size(20.dp)) {
             val w = size.width
-            drawLine(HomeColors.Text, Offset(w * 0.1f, w * 0.5f), Offset(w * 0.9f, w * 0.5f), strokeWidth = w * 0.1f, cap = StrokeCap.Round)
-            drawLine(HomeColors.Text, Offset(w * 0.5f, w * 0.1f), Offset(w * 0.5f, w * 0.9f), strokeWidth = w * 0.1f, cap = StrokeCap.Round)
+            drawLine(SurfaceColors.Text, Offset(w * 0.1f, w * 0.5f), Offset(w * 0.9f, w * 0.5f), strokeWidth = w * 0.1f, cap = StrokeCap.Round)
+            drawLine(SurfaceColors.Text, Offset(w * 0.5f, w * 0.1f), Offset(w * 0.5f, w * 0.9f), strokeWidth = w * 0.1f, cap = StrokeCap.Round)
         }
         Spacer(Modifier.width(11.dp))
         // アイコンの位置(x=75 dp)を空けて、ラベルは x=150 dp。
         Spacer(Modifier.width(38.dp + 37.dp))
         BasicText(
             text = stringResource(R.string.edit_popup_add_widget),
-            style = TextStyle(color = HomeColors.Text, fontSize = 16.sp, shadow = HomeColors.TextShadow),
+            style = TextStyle(color = SurfaceColors.Text, fontSize = 16.sp, shadow = SurfaceColors.TextShadow),
         )
     }
 }
@@ -200,7 +200,7 @@ private fun WidgetRow(id: Int, onRemove: () -> Unit) {
         Spacer(Modifier.width(37.dp))
         BasicText(
             text = label,
-            style = TextStyle(color = HomeColors.Text, fontSize = 16.sp, shadow = HomeColors.TextShadow),
+            style = TextStyle(color = SurfaceColors.Text, fontSize = 16.sp, shadow = SurfaceColors.TextShadow),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -211,8 +211,8 @@ private fun WidgetRow(id: Int, onRemove: () -> Unit) {
         ) {
             Canvas(Modifier.size(16.dp)) {
                 val w = size.width
-                drawLine(HomeColors.SubText, Offset(w * 0.1f, w * 0.1f), Offset(w * 0.9f, w * 0.9f), strokeWidth = w * 0.12f, cap = StrokeCap.Round)
-                drawLine(HomeColors.SubText, Offset(w * 0.9f, w * 0.1f), Offset(w * 0.1f, w * 0.9f), strokeWidth = w * 0.12f, cap = StrokeCap.Round)
+                drawLine(SurfaceColors.SubText, Offset(w * 0.1f, w * 0.1f), Offset(w * 0.9f, w * 0.9f), strokeWidth = w * 0.12f, cap = StrokeCap.Round)
+                drawLine(SurfaceColors.SubText, Offset(w * 0.9f, w * 0.1f), Offset(w * 0.1f, w * 0.9f), strokeWidth = w * 0.12f, cap = StrokeCap.Round)
             }
         }
     }
@@ -237,14 +237,14 @@ private fun ChoiceRow(app: AppEntry, title: String, subtitle: String?, checked: 
         Column(Modifier.weight(1f)) {
             BasicText(
                 text = title,
-                style = TextStyle(color = HomeColors.Text, fontSize = 16.sp, lineHeight = 22.8.sp, shadow = HomeColors.TextShadow),
+                style = TextStyle(color = SurfaceColors.Text, fontSize = 16.sp, lineHeight = 22.8.sp, shadow = SurfaceColors.TextShadow),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (subtitle != null) {
                 BasicText(
                     text = subtitle,
-                    style = TextStyle(color = HomeColors.SubText, fontSize = 13.sp, lineHeight = 18.sp, shadow = HomeColors.TextShadow),
+                    style = TextStyle(color = SurfaceColors.SubText, fontSize = 13.sp, lineHeight = 18.sp, shadow = SurfaceColors.TextShadow),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

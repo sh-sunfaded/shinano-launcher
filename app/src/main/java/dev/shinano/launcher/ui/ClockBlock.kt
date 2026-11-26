@@ -36,7 +36,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.shinano.launcher.domain.ClockFormat
-import dev.shinano.launcher.ui.theme.HomeColors
+import dev.shinano.launcher.ui.theme.LocalHomeTone
 import kotlinx.coroutines.delay
 import java.time.ZoneId
 
@@ -52,6 +52,7 @@ import java.time.ZoneId
 @Composable
 fun ClockBlock(modifier: Modifier = Modifier, showBattery: Boolean = false) {
     val context = LocalContext.current
+    val tone = LocalHomeTone.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     val zone = ZoneId.systemDefault()
@@ -100,18 +101,18 @@ fun ClockBlock(modifier: Modifier = Modifier, showBattery: Boolean = false) {
         ) {
             BasicText(
                 text = ClockFormat.time(now, zone, is24Hour, locale),
-                style = TextStyle(color = HomeColors.Text, fontSize = 48.sp, shadow = HomeColors.TextShadow),
+                style = TextStyle(color = tone.text, fontSize = 48.sp, shadow = tone.shadow),
                 maxLines = 1,
                 modifier = Modifier.wrapContentHeight(Alignment.CenterVertically, unbounded = true),
             )
         }
         Spacer(Modifier.height(HomeMetrics.ClockDateGap))
         val dateStyle = TextStyle(
-            color = HomeColors.Text,
+            color = tone.text,
             fontSize = 16.sp,
             lineHeight = 22.8.sp,
             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-            shadow = HomeColors.TextShadow,
+            shadow = tone.shadow,
         )
         Row {
             BasicText(

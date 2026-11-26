@@ -1,6 +1,5 @@
 package dev.shinano.launcher.ui
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -28,7 +27,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -38,7 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.shinano.launcher.domain.IndexLayout
 import dev.shinano.launcher.domain.IndexSymbol
-import dev.shinano.launcher.ui.theme.HomeColors
+import dev.shinano.launcher.ui.theme.HomeTone
+import dev.shinano.launcher.ui.theme.LocalHomeTone
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -49,8 +48,7 @@ import kotlin.math.sin
  * - 画面の全面に描き(波が左へ最大 93 dp はみ出すため)、触れる範囲は列(幅 48 dp)だけ。
  * - [active] が触れている記号(頂点)。頂点は指に連続追従せず、記号の中心に吸着して 1 つずつ移る(IX4)。
  *   離すと約 100 ms で波が戻る。ガイドの円は触れている間だけ出す(IX5)。
- * - ハプティクス: 記号が変わるたびに `CLOCK_TICK`、触れた瞬間と離した瞬間にも 1 回ずつ(IX9)。
- *   設定 `Allow Haptic Feedback`(ST4)が OFF のときは出さない([LocalHapticsEnabled])。ON のときは、システムのタッチ操作の設定に従う。
+ * - 振動はしない(IX9 を取り下げ。決定は docs/decisions.md)。
  */
 @Composable
 fun IndexWave(
@@ -61,8 +59,6 @@ fun IndexWave(
     onUp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val view = LocalView.current
-    val haptics by androidx.compose.runtime.rememberUpdatedState(LocalHapticsEnabled.current)
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
 
@@ -75,8 +71,10 @@ fun IndexWave(
         label = "indexWave",
     )
 
+    // 色(文字・影)は、描くときに [LocalHomeTone] から掛ける(色調が変わっても、文字の測り直しは要らない。TN10)。
+    val tone = LocalHomeTone.current
     val letterStyle = remember {
-        TextStyle(color = HomeColors.Text, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, shadow = HomeColors.TextShadow)
+        TextStyle(fontSize = 16.5.sp, fontWeight = FontWeight.Medium)
     }
     val guideStyle = remember { TextStyle(color = GUIDE_TEXT, fontSize = 29.sp, fontWeight = FontWeight.Medium) }
     val letterLayouts = remember(symbols, measurer) {
@@ -103,7 +101,7 @@ fun IndexWave(
                 val dx = if (apexIndex >= 0) IndexLayout.waveOffset(i - apexIndex) * amplitude else 0f
                 val x = (cx - dx) * density.density
                 val y = IndexLayout.centerY(i, count, screenH) * density.density
-                drawSymbol(symbols[i], Offset(x, y), letterLayouts[symbols[i]])
+                drawSymbol(symbols[i], Offset(x, y), letterLayouts[symbols[i]], tone)
             }
             // ガイドの円(IX5): 頂点の記号の中心から 34 dp 左、高さは触れている記号の中心。
             if (active != null) {
@@ -139,7 +137,6 @@ fun IndexWave(
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
                             var current = symbolAt(down.position.y)
-                            if (haptics) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             latestDown(current)
                             while (true) {
                                 val change = awaitPointerEvent().changes.firstOrNull() ?: break
@@ -151,11 +148,9 @@ fun IndexWave(
                                 val s = symbolAt(change.position.y)
                                 if (s != current) {
                                     current = s
-                                    if (haptics) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     latestMove(s)
                                 }
                             }
-                            if (haptics) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             latestUp()
                         }
                     },
@@ -168,11 +163,11 @@ private val GUIDE_FILL = Color(0xE6232840)
 private val GUIDE_TEXT = Color(0xFF8D909C)
 
 /** 1 記号を [center](px)に描く。`☆` と `○` は文字ではなく線で描く(フォントの字形に頼らない)。 */
-private fun DrawScope.drawSymbol(symbol: IndexSymbol, center: Offset, layout: TextLayoutResult?) {
+private fun DrawScope.drawSymbol(symbol: IndexSymbol, center: Offset, layout: TextLayoutResult?, tone: HomeTone) {
     val d = density
     when (symbol.kind) {
         IndexSymbol.Kind.HEADING -> layout?.let {
-            drawText(it, topLeft = Offset(center.x - it.size.width / 2f, center.y - it.size.height / 2f))
+            drawText(it, color = tone.text, topLeft = Offset(center.x - it.size.width / 2f, center.y - it.size.height / 2f), shadow = tone.shadow)
         }
         IndexSymbol.Kind.HOME -> {
             // 輪郭だけの星(外接円の半径 6 dp)
@@ -185,10 +180,10 @@ private fun DrawScope.drawSymbol(symbol: IndexSymbol, center: Offset, layout: Te
                 if (k == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
             }
             path.close()
-            drawPath(path, HomeColors.Text, style = Stroke(width = 1.4f * d))
+            drawPath(path, tone.text, style = Stroke(width = 1.4f * d))
         }
         IndexSymbol.Kind.OWN ->
-            drawCircle(HomeColors.Text, radius = 3.2f * d, center = center, style = Stroke(width = 1.4f * d))
+            drawCircle(tone.text, radius = 3.2f * d, center = center, style = Stroke(width = 1.4f * d))
         IndexSymbol.Kind.SELECTED -> {
             // チェック(`Edit favorites` の `Selected` へ)
             val path = Path().apply {
@@ -196,7 +191,7 @@ private fun DrawScope.drawSymbol(symbol: IndexSymbol, center: Offset, layout: Te
                 lineTo(center.x - 2f * d, center.y + 4.5f * d)
                 lineTo(center.x + 6f * d, center.y - 4.5f * d)
             }
-            drawPath(path, HomeColors.Text, style = Stroke(width = 1.6f * d, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            drawPath(path, tone.text, style = Stroke(width = 1.6f * d, cap = androidx.compose.ui.graphics.StrokeCap.Round))
         }
     }
 }
