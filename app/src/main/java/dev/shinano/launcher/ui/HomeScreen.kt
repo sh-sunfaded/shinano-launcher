@@ -31,6 +31,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -75,7 +76,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.shinano.launcher.R
 import dev.shinano.launcher.domain.FavoritesOps
+import dev.shinano.launcher.domain.EditFavoritesModel
 import dev.shinano.launcher.domain.IndexLayout
+import dev.shinano.launcher.domain.SheetTarget
 import dev.shinano.launcher.domain.Overlay
 import kotlinx.coroutines.flow.first
 
@@ -114,6 +117,40 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     }
     val searchMounted by remember { derivedStateOf { searchProgress.value > 0f } }
 
+    // 長押しシート(LP1): 下から約 350 ms(後半が減速)でせり上がる。閉じるのは約 250 ms(観察値はなく暫定)。
+    val sheetTarget = state.nav.sheet
+    val sheetProgress = remember { Animatable(0f) }
+    LaunchedEffect(sheetTarget != null) {
+        if (sheetTarget != null) {
+            withFrameNanos { }
+            withFrameNanos { }
+            sheetProgress.animateTo(1f, tween(durationMillis = 350, easing = LinearOutSlowInEasing))
+        } else {
+            sheetProgress.animateTo(0f, tween(durationMillis = 250))
+        }
+    }
+    val sheetMounted by remember { derivedStateOf { sheetProgress.value > 0f } }
+    // 閉じる間も内容を保つ(閉じた瞬間に消えないように、最後に開いていた対象を覚えておく)。
+    var lastSheet by remember { mutableStateOf<SheetTarget?>(null) }
+    if (sheetTarget != null) lastSheet = sheetTarget
+
+    // `Edit favorites`(LP5): 約 220 ms のフェード(観察値はなく暫定)。ホームの内容は薄くなる。
+    val editOpen = state.nav.overlay == Overlay.EditFavorites
+    val editProgress = remember { Animatable(0f) }
+    LaunchedEffect(editOpen) {
+        if (editOpen) {
+            withFrameNanos { }
+            withFrameNanos { }
+            editProgress.animateTo(1f, tween(durationMillis = 220))
+        } else {
+            editProgress.animateTo(0f, tween(durationMillis = 220))
+        }
+    }
+    val editMounted by remember { derivedStateOf { editProgress.value > 0f } }
+    // 閉じる間も内容を保つ。
+    var lastEdit by remember { mutableStateOf<EditFavoritesModel?>(null) }
+    if (state.editFavorites != null) lastEdit = state.editFavorites
+
     // BACK(HM8・DR1): 一覧(と暫定の検索欄)が開いていれば閉じる。ホームでは何も起きない(N5)。
     // 何も受けないと Home の Activity が終了して作り直されるため、ホームでも BackHandler で受ける。
     // 索引に触れている間の BACK は無視する(状態機械が判断する)。
@@ -148,10 +185,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         FavoritesList(
             state = state,
             onLaunch = { viewModel.launch(it) },
-            onRemove = viewModel::removeFavorite,
-            onAppInfo = viewModel::openAppInfo,
-            onUninstall = viewModel::uninstall,
-            onCommitOrder = viewModel::setFavoriteOrder,
+            onLongPress = { viewModel.openSheet(it, fromList = false) },
             onToggleExpanded = viewModel::toggleExpanded,
             onOpenNotification = viewModel::openNotification,
             draftFor = viewModel::draftFor,
@@ -169,7 +203,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 // ModulateAlpha: 全面の透明度の変化で、オフスクリーンのバッファ(画面 1 枚ぶんの GPU メモリ)を作らない。
                 .graphicsLayer {
                     // 検索画面が開くとき、ホームの内容は薄くなりながら少し上へずれる(SR1)。
-                    alpha = (1f - progress.value) * (1f - searchProgress.value)
+                    alpha = (1f - progress.value) * (1f - searchProgress.value) * (1f - editProgress.value)
                     translationY = -SEARCH_SHIFT.toPx() * searchProgress.value
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 }
@@ -185,10 +219,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 state = state,
                 progress = { progress.value },
                 onLaunch = viewModel::launch,
-                onAddFavorite = viewModel::addFavorite,
-                onRemoveFavorite = viewModel::removeFavorite,
-                onAppInfo = viewModel::openAppInfo,
-                onUninstall = viewModel::uninstall,
+                onLongPress = { viewModel.openSheet(it, fromList = true) },
                 onOpenSearch = viewModel::openSearch,
             )
         }
@@ -215,8 +246,23 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 .background(Brush.verticalGradient(listOf(HomeColors.StatusScrim, Color.Transparent))),
         )
 
-        // 右端の索引(IX1)。ホームにも全アプリ一覧にも同じ部品を出し、触れると一覧に切り替わる(IX6)。検索画面では出さない。
-        if (!searchOpen && !searchMounted) {
+        // `Edit favorites`(LP5)。
+        if (editOpen || editMounted) {
+            (state.editFavorites ?: lastEdit)?.let { model ->
+                EditFavoritesScreen(
+                    model = model,
+                    progress = { editProgress.value },
+                    onAdd = viewModel::addFavorite,
+                    onRemove = viewModel::removeFavorite,
+                    onCommitOrder = viewModel::setFavoriteOrder,
+                    onDone = viewModel::closeEditFavorites,
+                )
+            }
+        }
+
+        // 右端の索引(IX1)。ホームにも全アプリ一覧にも同じ部品を出し、触れると一覧に切り替わる(IX6)。
+        // 検索画面・`Edit favorites`(自前の索引を持つ)・長押しシートが出ている間は出さない(LP1)。
+        if (!searchOpen && !searchMounted && !editOpen && !editMounted && sheetTarget == null && !sheetMounted) {
             val symbols = remember(state.sections.keys) { IndexLayout.symbols(state.sections.keys) }
             IndexWave(
                 symbols = symbols,
@@ -225,6 +271,26 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 onMove = viewModel::onIndexMove,
                 onUp = viewModel::onIndexUp,
             )
+        }
+
+        // 行の長押しのボトムシート(LP1)。ホーム・全アプリ一覧のどちらの上にも載る。一番上に置く。
+        if (sheetTarget != null || sheetMounted) {
+            val t = sheetTarget ?: lastSheet
+            val app = t?.let { target -> state.allApps.firstOrNull { it.packageName == target.packageName } }
+            if (t != null && app != null) {
+                ActionSheet(
+                    app = app,
+                    target = t,
+                    isFavorite = app.packageName in state.favoritePackages,
+                    progress = { sheetProgress.value },
+                    onClose = viewModel::closeSheet,
+                    onFavorite = { viewModel.addFavoriteAndClose(app.packageName) },
+                    onEditFavorites = viewModel::openEditFavorites,
+                    onAppInfo = { viewModel.openAppInfoAndClose(app.packageName) },
+                    onUninstall = { viewModel.uninstallAndClose(app.packageName) },
+                    onHide = { viewModel.hideApp(app.packageName) },
+                )
+            }
         }
     }
 }
@@ -254,15 +320,11 @@ private fun NotifAccessBand() {
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FavoritesList(
     state: HomeUiState,
     onLaunch: (String) -> Unit,
-    onRemove: (String) -> Unit,
-    onAppInfo: (String) -> Unit,
-    onUninstall: (String) -> Unit,
-    onCommitOrder: (List<String>) -> Unit,
+    onLongPress: (String) -> Unit,
     onToggleExpanded: (String) -> Unit,
     onOpenNotification: (NotifSnapshot) -> Unit,
     draftFor: (String) -> TextFieldState,
@@ -272,27 +334,7 @@ private fun FavoritesList(
     modifier: Modifier = Modifier,
 ) {
     val favorites = state.favorites
-    val overlayOpen = state.nav.overlay != Overlay.None
-
     val listState = rememberLazyListState()
-    // 並べ替え中の表示順。DataStore 側(favorites)が変わったら作り直す。
-    var working by remember(favorites) { mutableStateOf(favorites) }
-    var reorderPkg by remember { mutableStateOf<String?>(null) }
-    var dragDy by remember { mutableFloatStateOf(0f) }
-
-    // ドラッグ中に他の操作が来たら中断して元に戻す(5.2)。
-    val cancelReorder = {
-        reorderPkg = null
-        dragDy = 0f
-        working = favorites
-    }
-    LaunchedEffect(overlayOpen) { if (overlayOpen) cancelReorder() }
-    LaunchedEffect(reorderPkg) {
-        if (reorderPkg != null) {
-            snapshotFlow { listState.isScrollInProgress }.first { it }
-            cancelReorder()
-        }
-    }
 
     LazyColumn(state = listState, modifier = modifier, contentPadding = contentPadding) {
         // 先頭要素は時計ブロック(HM1)。スクロールで一緒に流れる。
@@ -309,75 +351,19 @@ private fun FavoritesList(
                 )
             }
         }
-        items(working, key = { it.packageName }) { app ->
+        items(favorites, key = { it.packageName }) { app ->
             val pkg = app.packageName
-            val isDragged = pkg == reorderPkg
-            val rowModifier = if (isDragged) {
-                // pointerInput を graphicsLayer より外側に置く: 指と一緒に動く座標系だと移動量が相殺されるため。
-                Modifier
-                    .zIndex(1f)
-                    .pointerInput(pkg) {
-                        detectDragGestures(
-                            onDrag = { change, amount ->
-                                change.consume()
-                                dragDy += amount.y
-                                val visible = listState.layoutInfo.visibleItemsInfo
-                                val me = visible.firstOrNull { it.key == pkg } ?: return@detectDragGestures
-                                val center = me.offset + me.size / 2f + dragDy
-                                val target = visible.firstOrNull {
-                                    it.key != pkg && center >= it.offset && center < it.offset + it.size
-                                }
-                                if (target != null) {
-                                    val from = working.indexOfFirst { it.packageName == pkg }
-                                    val to = working.indexOfFirst { it.packageName == target.key }
-                                    if (from >= 0 && to >= 0) {
-                                        working = FavoritesOps.move(working, from, to)
-                                        dragDy += if (to > from) -target.size else target.size
-                                    }
-                                }
-                            },
-                            onDragEnd = {
-                                val newOrder = working.map { it.packageName }
-                                reorderPkg = null
-                                dragDy = 0f
-                                if (newOrder != favorites.map { it.packageName }) onCommitOrder(newOrder)
-                            },
-                            onDragCancel = { cancelReorder() },
-                        )
-                    }
-                    .graphicsLayer { translationY = dragDy }
-            } else {
-                Modifier.animateItem()
-            }
             val notifs = state.notifByPkg[pkg].orEmpty()
-            Column(rowModifier.animateContentSize()) {
+            Column(Modifier.animateItem().animateContentSize()) {
                 FavoriteRow(
                     app = app,
-                    onClick = { if (reorderPkg != null) cancelReorder() else onLaunch(pkg) },
-                    menuItems = listOf(
-                        MenuItem(stringResource(R.string.menu_reorder)) {
-                            cancelReorder()
-                            reorderPkg = pkg
-                        },
-                        MenuItem(stringResource(R.string.menu_remove_favorite)) {
-                            cancelReorder()
-                            onRemove(pkg)
-                        },
-                        MenuItem(stringResource(R.string.menu_app_info)) {
-                            cancelReorder()
-                            onAppInfo(pkg)
-                        },
-                        MenuItem(stringResource(R.string.menu_uninstall)) {
-                            cancelReorder()
-                            onUninstall(pkg)
-                        },
-                    ),
-                    onLongPress = { if (reorderPkg != null) cancelReorder() },
-                    highlighted = isDragged,
+                    onClick = { onLaunch(pkg) },
+                    // 長押しでボトムシート(LP1・LP3)。並べ替え・追加・削除は `Edit favorites` 画面で行う(LP5)。
+                    onLongClick = { onLongPress(pkg) },
                     toggle = RowToggle(
                         visible = notifs.isNotEmpty(),
                         expanded = pkg in state.expanded,
-                        onClick = { if (reorderPkg != null) cancelReorder() else onToggleExpanded(pkg) },
+                        onClick = { onToggleExpanded(pkg) },
                     ),
                     badge = state.countByPkg[pkg] ?: 0,
                 )
@@ -387,8 +373,8 @@ private fun FavoritesList(
                             notif = n,
                             status = ReplyStatus.effective(state.replyStatus[n.key], n.postedAt),
                             draft = if (n.replyTarget != null) draftFor(n.key) else null,
-                            onClick = { if (reorderPkg != null) cancelReorder() else onOpenNotification(n) },
-                            onSend = { if (reorderPkg != null) cancelReorder() else onSendReply(n) },
+                            onClick = { onOpenNotification(n) },
+                            onSend = { onSendReply(n) },
                             onEdited = { onReplyEdited(n.key) },
                         )
                     }

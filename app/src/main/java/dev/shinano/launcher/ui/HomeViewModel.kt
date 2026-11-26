@@ -8,6 +8,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.AppGrouping
+import dev.shinano.launcher.domain.EditFavorites
+import dev.shinano.launcher.domain.SheetTarget
 import dev.shinano.launcher.domain.IndexSymbol
 import dev.shinano.launcher.domain.NavState
 import dev.shinano.launcher.domain.Overlay
@@ -31,6 +33,7 @@ class HomeViewModel : ViewModel() {
     private val notifs = AppContainer.notifBridge
 
     private val usage = AppContainer.usageRepository
+    private val hiddenApps = AppContainer.hiddenAppsRepository
 
     private val nav = MutableStateFlow(NavState())
     private val query = MutableStateFlow("")
@@ -64,22 +67,28 @@ class HomeViewModel : ViewModel() {
     private val drafts = HashMap<String, TextFieldState>()
 
     // 入力は 4 つ(apps, favorites, notifications, listenerEnabled)+ 画面内状態。段階的に combine する。
-    private val screen = combine(nav, query, usageSnapshot) { n, q, u -> Triple(n, q, u) }
+    private data class Screen(val nav: NavState, val query: String, val usage: UsageSnapshot, val hidden: Set<String>)
 
-    private val base: StateFlow<HomeUiState> = combine(apps.apps, apps.ready, favorites.favorites, screen) { all, ready, favs, (n, q, u) ->
+    private val screen = combine(nav, query, usageSnapshot, hiddenApps.hidden) { n, q, u, h -> Screen(n, q, u, h) }
+
+    private val base: StateFlow<HomeUiState> = combine(apps.apps, apps.ready, favorites.favorites, screen) { all, ready, favs, (n, q, u, hidden) ->
         val byPkg = all.associateBy { it.packageName }
         val favEntries = favs.orEmpty().mapNotNull { byPkg[it] }
-        val sections = AppGrouping.group(all, u.home)
+        // 全アプリ一覧・索引は、非表示のアプリを除く(DR4)。検索は、非表示のアプリも含めて、同じ並びで出す(LP6)。
+        val sections = AppGrouping.group(all.filter { it.packageName !in hidden }, u.home)
         HomeUiState(
             ready = ready && favs != null,
             favorites = favEntries,
             favoritePackages = favEntries.mapTo(HashSet()) { it.packageName },
             nav = n,
             sections = sections,
+            allApps = all,
+            hidden = hidden,
+            editFavorites = if (n.overlay == Overlay.EditFavorites) EditFavorites.build(all, favs.orEmpty(), hidden, u.home) else null,
             query = q,
             // 検索画面が開いているときだけ組み立てる。並びは全アプリ一覧と同じ順(SR4)。
             searchRows = if (n.overlay == Overlay.Search) {
-                SearchRows.build(sections.values.flatten(), q, u.search, u.lastSearch)
+                SearchRows.build(AppGrouping.group(all, u.home).values.flatten(), q, u.search, u.lastSearch)
             } else {
                 emptyList()
             },
@@ -108,7 +117,8 @@ class HomeViewModel : ViewModel() {
         val after = transform(before)
         if (after == before) return
         val opening = before.overlay == Overlay.None && after.overlay != Overlay.None ||
-            before.overlay != Overlay.Search && after.overlay == Overlay.Search
+            before.overlay != Overlay.Search && after.overlay == Overlay.Search ||
+            before.overlay != Overlay.EditFavorites && after.overlay == Overlay.EditFavorites
         if (opening) usageSnapshot.value = takeUsageSnapshot()
         if (after.overlay != Overlay.Search) query.value = ""
         nav.value = after
@@ -142,6 +152,42 @@ class HomeViewModel : ViewModel() {
 
     fun setQuery(text: String) {
         if (nav.value.overlay == Overlay.Search) query.value = text
+    }
+
+    // ---- 長押しシート(LP1〜LP6)・Edit favorites(LP5)・非表示(LP6) ----
+
+    /** 行の長押し: ホームの行([fromList] = false。LP3)と、全アプリ一覧の行(true。LP4)で、シートを開く。 */
+    fun openSheet(packageName: String, fromList: Boolean) = applyNav { it.openSheet(SheetTarget(packageName, fromList)) }
+
+    fun closeSheet() = applyNav { it.closeSheet() }
+
+    /** シートの `Favorite`(全アプリ一覧の行。お気に入りでなければ 1 回で追加する)。 */
+    fun addFavoriteAndClose(packageName: String) {
+        addFavorite(packageName)
+        closeSheet()
+    }
+
+    fun openEditFavorites() = applyNav { it.openEditFavorites() }
+
+    /** `Edit favorites` の `Done`、または BACK。 */
+    fun closeEditFavorites() = applyNav { if (it.overlay == Overlay.EditFavorites) it.closeAll() else it }
+
+    /** `Hide from app list`(LP6)。シートを閉じる。戻す操作は、設定の `Hide Apps`(M13)。 */
+    fun hideApp(packageName: String) {
+        viewModelScope.launch { hiddenApps.hide(packageName) }
+        closeSheet()
+    }
+
+    /** シートの `App info`(アプリ情報を開いて、シートを閉じる)。 */
+    fun openAppInfoAndClose(packageName: String) {
+        openAppInfo(packageName)
+        closeSheet()
+    }
+
+    /** シートの `Uninstall`(システムの確認ダイアログを開いて、シートを閉じる)。 */
+    fun uninstallAndClose(packageName: String) {
+        uninstall(packageName)
+        closeSheet()
     }
 
     /** ホーム・全アプリ一覧の行のタップ起動。起動したときは、全アプリ一覧を閉じてホームに戻る(DR1)。使用頻度を数える。 */

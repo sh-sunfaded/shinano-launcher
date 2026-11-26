@@ -82,4 +82,11 @@ class IndexLayoutTest {
         assertEquals(494f, IndexLayout.bottom(n, h) - IndexLayout.top(n, h), 0.01f)
         assertEquals(858.9f, IndexLayout.bottom(n, h), 0.01f)
     }
+
+    @Test fun editSymbols_selectedThenHashThenLetters_withoutHomeAndOwn() {
+        val s = IndexLayout.editSymbols(setOf('C', 'A', '#'))
+        assertEquals(listOf(IndexSymbol.Kind.SELECTED, IndexSymbol.Kind.HEADING, IndexSymbol.Kind.HEADING, IndexSymbol.Kind.HEADING), s.map { it.kind })
+        assertEquals(listOf('#', 'A', 'C'), s.drop(1).map { it.letter })
+        assertEquals(1, IndexLayout.editSymbols(emptySet()).size)
+    }
 }

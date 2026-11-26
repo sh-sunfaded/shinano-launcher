@@ -6,19 +6,31 @@
     <string name="search_tap_to_open">Tap Search to open</string>
     <string name="search_last_result">Last result</string>
     <string name="search_frequent">Frequently searched</string>
-    <string name="search_no_result">該当するアプリがありません</string>
-    <string name="menu_reorder">並べ替え</string>
-    <string name="menu_remove_favorite">お気に入りから外す</string>
-    <string name="menu_add_favorite">お気に入りに追加</string>
     <string name="notif_listener_label">Shinano Launcher</string>
     <string name="notif_enable_band">通知を有効にする</string>
     <string name="reply_hint">返信</string>
     <string name="reply_send">送信</string>
     <string name="reply_sent">送信済み</string>
     <string name="reply_failed">送れませんでした</string>
-    <string name="menu_app_info">アプリ情報</string>
-    <string name="menu_uninstall">削除</string>
     <!-- 全アプリ一覧の末尾の Shinano のセクション(SPEC-v0.2 IX8)。機能名は観察した英語表記のまま使う(第1節)。 -->
     <string name="own_section_title">Shinano Launcher</string>
     <string name="own_settings_item">Shinano settings</string>
+    <!-- 長押しシート・Edit favorites(SPEC-v0.2 LP1〜LP6)。機能名は観察した英語表記のまま使う(第1節)。 -->
+    <string name="sheet_favorite">Favorite</string>
+    <string name="sheet_edit_favorites">Edit favorites</string>
+    <string name="sheet_app_info">App info</string>
+    <string name="sheet_uninstall">Uninstall</string>
+    <string name="sheet_advanced">Advanced</string>
+    <string name="sheet_edit_popup">Edit %1$s pop-up</string>
+    <string name="sheet_hide">Hide from app list</string>
+    <string name="sheet_hide_system_subtitle">This is a system app and can\'t be uninstalled.</string>
+    <string name="sheet_shinano_settings">Shinano settings</string>
+    <string name="edit_favorites_title">Your favorites</string>
+    <string name="edit_favorites_desc1">Favorites appear on your home screen for quick access</string>
+    <string name="edit_favorites_desc2">Most people choose their 4 to 8 most-used apps</string>
+    <string name="edit_favorites_selected">Selected</string>
+    <string name="edit_favorites_suggestions">Suggestions</string>
+    <string name="edit_favorites_often">Often used</string>
+    <string name="edit_favorites_rarely">Rarely used</string>
+    <string name="edit_favorites_done">Done</string>
 </resources>

@@ -13,10 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -39,23 +36,21 @@ class RowToggle(val visible: Boolean, val expanded: Boolean, val onClick: () -> 
  * ホームのお気に入りの行(SPEC-v0.2 HM4・HM5)。
  *
  * - 高さ 56 dp。アイコン 44 dp(列の左から 6 dp)、ラベルは列の左から 70 dp(画面の x=110 dp)、約 16 sp・1 行・白。
- * - 押した瞬間(約 50 ms)に白い角丸のハイライトを出し、指を離すまで(長押しの確定まで)保つ。
- *   スクロールが始まる(ポインタが奪われる)と消える。
- * - 長押しのメニューは v0.3 のまま(M9 でボトムシートに置き換える)。
+ * - 押した位置から白い波紋が広がり、約 200 ms で行全体の角丸ハイライトになる。指を離すまで保つ。
+ *   スクロールが始まる(ポインタが奪われる)と消える([pressHighlight])。
+ * - 長押し(約 400 ms で確定)で [onLongClick] を呼ぶ。確定の振動(`LONG_PRESS`)は `combinedClickable` が出す。
+ *   ホームの行も全アプリ一覧の行も、長押しはボトムシート(LP1)を開く。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FavoriteRow(
     app: AppEntry,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    menuItems: List<MenuItem> = emptyList(),
-    onLongPress: () -> Unit = {},
-    highlighted: Boolean = false,
     toggle: RowToggle? = null,
     badge: Int = 0,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
     val noIndication = remember { MutableInteractionSource() }
 
     Box(modifier) {
@@ -63,15 +58,13 @@ fun FavoriteRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(HomeMetrics.RowHeight)
-                // 押下ハイライト(HM5)。並べ替え中は出したままにする。
-                .pressHighlight(forceOn = highlighted)
+                // 押下の波紋とハイライト(HM5・LP1)。
+                .pressHighlight()
                 .combinedClickable(
                     interactionSource = noIndication,
                     indication = null,
                     onClick = onClick,
-                    onLongClick = if (menuItems.isEmpty()) null else {
-                        { onLongPress(); menuOpen = true }
-                    },
+                    onLongClick = onLongClick,
                 )
                 .padding(start = HomeMetrics.RowIconStart, end = HomeMetrics.RowEnd),
             verticalAlignment = Alignment.CenterVertically,
@@ -112,9 +105,6 @@ fun FavoriteRow(
                     )
                 }
             }
-        }
-        if (menuOpen) {
-            ContextMenu(items = menuItems, onDismiss = { menuOpen = false })
         }
     }
 }

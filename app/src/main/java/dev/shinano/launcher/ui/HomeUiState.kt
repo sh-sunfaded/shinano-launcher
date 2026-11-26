@@ -1,6 +1,7 @@
 package dev.shinano.launcher.ui
 
 import dev.shinano.launcher.domain.AppEntry
+import dev.shinano.launcher.domain.EditFavoritesModel
 import dev.shinano.launcher.domain.GroupedApps
 import dev.shinano.launcher.domain.NavState
 import dev.shinano.launcher.domain.NotifSnapshot
@@ -19,6 +20,12 @@ data class HomeUiState(
     val nav: NavState = NavState(),
     /** 全アプリ一覧の見出しごとのアプリ(`#`、`A`〜`Z`。該当のない文字は含めない。並びは使用頻度順か辞書順)。 */
     val sections: GroupedApps = emptyMap(),
+    /** 端末の全アプリ(非表示を含む。長押しシートの対象を引くために使う)。 */
+    val allApps: List<AppEntry> = emptyList(),
+    /** 非表示にしたアプリ(全アプリ一覧・提案・編集画面の候補から外す。検索には出す。SPEC-v0.2 DR4)。 */
+    val hidden: Set<String> = emptySet(),
+    /** `Edit favorites` 画面の中身(その画面が開いているときだけ非 null。LP5)。 */
+    val editFavorites: EditFavoritesModel? = null,
     /** 検索画面の入力(SPEC-v0.2 SR8: アプリを起動して戻っても残り、閉じると空になる)。 */
     val query: String = "",
     /** 検索画面の行(電卓 → 一致したアプリ、または空のときの候補。SR4〜SR6)。 */

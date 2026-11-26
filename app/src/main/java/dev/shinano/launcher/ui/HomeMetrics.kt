@@ -41,8 +41,8 @@ object HomeMetrics {
     /** ラベルの開始位置(列の左から)。アイコン左余白 + アイコン + 間隔 = 70 dp(画面の x = 110 dp)。 */
     val RowLabelStart = RowIconStart + RowIconSize + RowIconLabelGap
 
-    /** HM5: 押下ハイライトが出るまでの時間(約 50 ms)と、角丸(行の高さの半分 = ピル)。 */
-    const val HighlightInMillis = 50
+    /** HM5・LP1: 押した位置から行全体へ広がる波紋の時間(約 200 ms)、消える時間(暫定 150 ms)、角丸(行の高さの半分 = ピル)。 */
+    const val RippleMillis = 200
     const val HighlightOutMillis = 150
     val HighlightCorner = 28.dp
 }

@@ -88,17 +88,14 @@ private sealed interface Entry {
  *   文字が変わった次のフレームで入れ替える)。見出しの上端は y=258.8 dp(一覧の終端ではそれ以上上がらず、下がる)。
  *   離す([IndexPhase.Browsing])と、前後のセクションが約 220 ms でフェードインして連続した一覧になり、右下に検索ボタンが出る。
  * - 背景は黒の不透明度 約 0.28 で暗くする(IX6)。タッチは下のホームに通さない。
- * - 右下の検索ボタン(IX7)は、検索画面(M8。[SearchScreen])を開く。
+ * - 行の長押しは、ボトムシート(M9。[ActionSheet])を開く。右下の検索ボタン(IX7)は、検索画面([SearchScreen])を開く。
  */
 @Composable
 fun AllAppsOverlay(
     state: HomeUiState,
     progress: () -> Float,
     onLaunch: (String) -> Unit,
-    onAddFavorite: (String) -> Unit,
-    onRemoveFavorite: (String) -> Unit,
-    onAppInfo: (String) -> Unit,
-    onUninstall: (String) -> Unit,
+    onLongPress: (String) -> Unit,
     onOpenSearch: () -> Unit,
 ) {
     val sections = state.sections
@@ -174,7 +171,7 @@ fun AllAppsOverlay(
                         is Entry.OwnHeader -> SectionHeading(stringResource(R.string.own_section_title), dim)
                         is Entry.OwnItem -> OwnItem(dim)
                         is Entry.App -> Box(dim) {
-                            AppRowWithMenu(e.app, state, onLaunch, onAddFavorite, onRemoveFavorite, onAppInfo, onUninstall)
+                            FavoriteRow(e.app, onClick = { onLaunch(e.app.packageName) }, onLongClick = { onLongPress(e.app.packageName) })
                         }
                     }
                 }
@@ -183,33 +180,6 @@ fun AllAppsOverlay(
             SearchButton(visible = browsing, onClick = onOpenSearch, modifier = Modifier.align(Alignment.BottomEnd))
         }
     }
-}
-
-@Composable
-private fun AppRowWithMenu(
-    app: AppEntry,
-    state: HomeUiState,
-    onLaunch: (String) -> Unit,
-    onAddFavorite: (String) -> Unit,
-    onRemoveFavorite: (String) -> Unit,
-    onAppInfo: (String) -> Unit,
-    onUninstall: (String) -> Unit,
-) {
-    // 長押しは v0.3 の小さなメニューのまま(M9 でボトムシートに置き換える)。
-    val favorite = if (app.packageName in state.favoritePackages) {
-        MenuItem(stringResource(R.string.menu_remove_favorite)) { onRemoveFavorite(app.packageName) }
-    } else {
-        MenuItem(stringResource(R.string.menu_add_favorite)) { onAddFavorite(app.packageName) }
-    }
-    FavoriteRow(
-        app = app,
-        onClick = { onLaunch(app.packageName) },
-        menuItems = listOf(
-            favorite,
-            MenuItem(stringResource(R.string.menu_app_info)) { onAppInfo(app.packageName) },
-            MenuItem(stringResource(R.string.menu_uninstall)) { onUninstall(app.packageName) },
-        ),
-    )
 }
 
 /** 見出し(DR2): 高さ 43.2 dp、約 21 sp、白(影つき)、文字の左端は列の左から 8 dp(x≈48 dp)。 */

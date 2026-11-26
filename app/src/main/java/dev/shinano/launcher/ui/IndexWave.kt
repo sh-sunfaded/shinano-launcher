@@ -188,6 +188,15 @@ private fun DrawScope.drawSymbol(symbol: IndexSymbol, center: Offset, layout: Te
         }
         IndexSymbol.Kind.OWN ->
             drawCircle(HomeColors.Text, radius = 3.2f * d, center = center, style = Stroke(width = 1.4f * d))
+        IndexSymbol.Kind.SELECTED -> {
+            // チェック(`Edit favorites` の `Selected` へ)
+            val path = Path().apply {
+                moveTo(center.x - 6f * d, center.y + 0.5f * d)
+                lineTo(center.x - 2f * d, center.y + 4.5f * d)
+                lineTo(center.x + 6f * d, center.y - 4.5f * d)
+            }
+            drawPath(path, HomeColors.Text, style = Stroke(width = 1.6f * d, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
     }
 }
 

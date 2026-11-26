@@ -5,7 +5,7 @@ import kotlin.math.roundToInt
 
 /** 索引の 1 記号。[Kind.HEADING] は見出しの文字(`#` か `A`〜`Z`)を [letter] に持つ。 */
 data class IndexSymbol(val kind: Kind, val letter: Char = ' ') {
-    enum class Kind { HOME, HEADING, OWN }
+    enum class Kind { HOME, HEADING, OWN, SELECTED }
 
     /** 全アプリ一覧での見出し(HEADING のときだけ)。 */
     val heading: Char? get() = if (kind == Kind.HEADING) letter else null
@@ -13,6 +13,9 @@ data class IndexSymbol(val kind: Kind, val letter: Char = ' ') {
     companion object {
         val Home = IndexSymbol(Kind.HOME)
         val Own = IndexSymbol(Kind.OWN)
+
+        /** `Edit favorites` 画面の索引の `✓`(`Selected` へ)。 */
+        val Selected = IndexSymbol(Kind.SELECTED)
         fun heading(c: Char) = IndexSymbol(Kind.HEADING, c)
     }
 }
@@ -47,6 +50,12 @@ object IndexLayout {
         add(IndexSymbol.Home)
         AppGrouping.headings.forEach { if (it in presentHeadings) add(IndexSymbol.heading(it)) }
         add(IndexSymbol.Own)
+    }
+
+    /** `Edit favorites` 画面の索引(SPEC-v0.2 LP5): `✓`(`Selected` へ)→ `#`(該当時のみ)→ 該当のある `A`〜`Z`。位置の規則は [symbols] と同じ。 */
+    fun editSymbols(presentHeadings: Set<Char>): List<IndexSymbol> = buildList {
+        add(IndexSymbol.Selected)
+        AppGrouping.headings.forEach { if (it in presentHeadings) add(IndexSymbol.heading(it)) }
     }
 
     /** [index] 番目(0 始まり、全 [count] 個)の記号の中心の y。 */

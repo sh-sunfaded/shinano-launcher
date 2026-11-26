@@ -5,6 +5,7 @@ import android.util.Log
 import dev.shinano.launcher.data.AppIconCache
 import dev.shinano.launcher.data.AppRepository
 import dev.shinano.launcher.data.FavoritesRepository
+import dev.shinano.launcher.data.HiddenAppsRepository
 import dev.shinano.launcher.data.NotifBridge
 import dev.shinano.launcher.data.UsageRepository
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +37,8 @@ object AppContainer {
         private set
     lateinit var usageRepository: UsageRepository
         private set
+    lateinit var hiddenAppsRepository: HiddenAppsRepository
+        private set
 
     val isInitialized: Boolean get() = initialized
 
@@ -47,6 +50,7 @@ object AppContainer {
         iconCache = AppIconCache(context, appRepository)
         favoritesRepository = FavoritesRepository(context, appScope)
         usageRepository = UsageRepository(context, appScope)
+        hiddenAppsRepository = HiddenAppsRepository(context, appScope)
         notifBridge = NotifBridge(context, appScope)
         notifBridge.refreshEnabled()
         appRepository.start(appScope)
@@ -67,7 +71,10 @@ object AppContainer {
                 Log.i(TAG, "pruned uninstalled favorites")
             }
             // 使用頻度の記録も同じ条件で捨てる(SPEC-v0.2 6.2)。
-            if (installed.isNotEmpty()) usageRepository.prune(installed)
+            if (installed.isNotEmpty()) {
+                usageRepository.prune(installed)
+                hiddenAppsRepository.prune(installed)
+            }
         }
     }
 }

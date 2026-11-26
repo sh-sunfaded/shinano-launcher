@@ -1,7 +1,13 @@
 package dev.shinano.launcher.domain
 
-/** 画面の重なり(SPEC-v0.2 6.3 の `overlay`)。M8 では `Search` まで。シート・ポップアップは M9 以降で足す。 */
-enum class Overlay { None, AllApps, Search }
+/** 画面の重なり(SPEC-v0.2 6.3 の `overlay`)。M9 では `EditFavorites` まで。ポップアップは M10 で足す。長押しシートは [NavState.sheet]。 */
+enum class Overlay { None, AllApps, Search, EditFavorites }
+
+/**
+ * 開いている長押しシート(SPEC-v0.2 LP1)。ホームの行([fromList] = false。LP3)と、全アプリ一覧の行(true。LP4)で
+ * 項目が違う。シートは、そのときの重なり(ホームまたは全アプリ一覧)の上に載る。
+ */
+data class SheetTarget(val packageName: String, val fromList: Boolean)
 
 /** 索引の状態(SPEC-v0.2 6.3 の `indexState`)。 */
 sealed interface IndexPhase {
@@ -18,12 +24,16 @@ sealed interface IndexPhase {
  * 全アプリ一覧と索引の遷移を 1 か所に集めた状態機械(SPEC-v0.2 6.3・第9節)。純粋関数。
  * BACK・ホームボタン・索引のタッチの結果は、すべてここで決まる。
  */
-data class NavState(val overlay: Overlay = Overlay.None, val index: IndexPhase = IndexPhase.Idle) {
+data class NavState(
+    val overlay: Overlay = Overlay.None,
+    val index: IndexPhase = IndexPhase.Idle,
+    val sheet: SheetTarget? = null,
+) {
     val touching: IndexSymbol? get() = (index as? IndexPhase.Touching)?.symbol
 
     /** 索引に触れた(IX6)。`☆` 以外なら、ホームでも全アプリ一覧に切り替わる。検索画面では索引は出ない(何もしない)。 */
     fun indexDown(symbol: IndexSymbol): NavState =
-        if (overlay == Overlay.Search) this else if (symbol.kind == IndexSymbol.Kind.HOME) copy(index = IndexPhase.Touching(symbol))
+        if (overlay == Overlay.Search || overlay == Overlay.EditFavorites || sheet != null) this else if (symbol.kind == IndexSymbol.Kind.HOME) copy(index = IndexPhase.Touching(symbol))
         else NavState(Overlay.AllApps, IndexPhase.Touching(symbol))
 
     /** 触れたままなぞった。 */
@@ -39,12 +49,22 @@ data class NavState(val overlay: Overlay = Overlay.None, val index: IndexPhase =
         return if (t.symbol.kind == IndexSymbol.Kind.HOME) NavState() else copy(index = IndexPhase.Browsing)
     }
 
-    /** BACK。触れている最中は何もしない。全アプリ一覧は 1 回で閉じてホームに戻る(DR1)。 */
+    /** BACK。触れている最中は何もしない。シートが開いていればシートだけを閉じる(下の一覧は残る)。全アプリ一覧・検索画面・編集画面は 1 回で閉じてホームに戻る。 */
     fun back(): NavState = when {
         index is IndexPhase.Touching -> this
+        sheet != null -> copy(sheet = null)
         overlay != Overlay.None -> NavState()
         else -> this
     }
+
+    /** 行の長押しで、シートを開く(LP1)。触れている索引・検索画面・編集画面の上では開かない。 */
+    fun openSheet(target: SheetTarget): NavState =
+        if (overlay == Overlay.Search || overlay == Overlay.EditFavorites || index is IndexPhase.Touching) this else copy(sheet = target)
+
+    fun closeSheet(): NavState = copy(sheet = null)
+
+    /** `Edit favorites` 画面(LP5)を開く。シートも下の一覧も閉じる。 */
+    fun openEditFavorites(): NavState = NavState(Overlay.EditFavorites)
 
     /** ホームボタン、アプリの起動など、すべて閉じてホームに戻す。 */
     fun closeAll(): NavState = NavState()
@@ -54,7 +74,7 @@ data class NavState(val overlay: Overlay = Overlay.None, val index: IndexPhase =
 
     /**
      * ホームが前面にあるときのホームボタン(HM7): 何も開いていなければ検索画面を開き、
-     * 検索画面・全アプリ一覧が開いていれば、閉じてホームに戻る。
+     * 検索画面・全アプリ一覧・長押しシート・編集画面が開いていれば、閉じてホームに戻る。
      */
-    fun homeKey(): NavState = if (overlay == Overlay.None) openSearch() else NavState()
+    fun homeKey(): NavState = if (overlay == Overlay.None && sheet == null) openSearch() else NavState()
 }

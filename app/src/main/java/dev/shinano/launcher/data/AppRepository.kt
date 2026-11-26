@@ -2,6 +2,7 @@ package dev.shinano.launcher.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.net.Uri
 import android.os.Handler
@@ -77,7 +78,12 @@ class AppRepository(context: Context) {
             .distinctBy { it.applicationInfo.packageName } // 起動口が複数あるアプリも 1 件(AppEntry は packageName 単位)
             .map {
                 val label = it.label.toString()
-                AppEntry(it.applicationInfo.packageName, label, AppGrouping.initialOf(label))
+                AppEntry(
+                    packageName = it.applicationInfo.packageName,
+                    label = label,
+                    initial = AppGrouping.initialOf(label),
+                    isSystem = it.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0,
+                )
             }
 
     /**
