@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.shinano.launcher.domain.LimitedRead
 import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.IconShape
 import dev.shinano.launcher.domain.Settings
@@ -108,8 +109,7 @@ fun SettingsHost(onExit: () -> Unit) {
                 val text = withContext(Dispatchers.IO) {
                     runCatching {
                         context.contentResolver.openInputStream(uri)!!.use { input ->
-                            val bytes = input.readNBytes(MAX_BACKUP_BYTES + 1)
-                            if (bytes.size > MAX_BACKUP_BYTES) null else String(bytes)
+                            LimitedRead.readAtMost(input, MAX_BACKUP_BYTES)?.let(::String)
                         }
                     }.getOrNull()
                 }
