@@ -6,11 +6,13 @@ import android.app.RemoteInput
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Parcelable
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.os.BundleCompat
 import dev.shinano.launcher.domain.NotifAction
@@ -134,7 +136,7 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
         val text = NotifRules.pickText(
             bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
             text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
-            latestMessage = latestMessage(extras),
+            latestMessage = latestMessage(n),
         )
         return RawNotif(
             key = key,
@@ -209,7 +211,14 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
     }
 
     /** MessagingStyle(EXTRA_MESSAGES がある)の最新メッセージを (送信者, 本文) で返す。 */
-    private fun latestMessage(extras: Bundle): Pair<String?, String?>? {
+    private fun latestMessage(n: Notification): Pair<String?, String?>? {
+        // `getMessagesFromBundleArray` は API 30 から。API 29 は androidx の互換実装で読む。
+        if (Build.VERSION.SDK_INT < 30) {
+            val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n) ?: return null
+            val latest = style.messages.maxByOrNull { it.timestamp } ?: return null
+            return latest.person?.name?.toString() to latest.text?.toString()
+        }
+        val extras = n.extras
         val raw = BundleCompat.getParcelableArray(extras, Notification.EXTRA_MESSAGES, Parcelable::class.java)
             ?: return null
         val latest = Notification.MessagingStyle.Message.getMessagesFromBundleArray(raw).maxByOrNull { it.timestamp }

@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
  * 壁紙に応じた文字の色調(SPEC-M16 TX2〜TX4)。`WallpaperManager.getWallpaperColors(FLAG_SYSTEM)`(権限不要)の情報を、設定 `Text color` と合わせて
  * [TextTone.decide](純粋関数)で決める。**壁紙のビットマップは読まない**。
  *
- * 判定の材料: API 29 以上では `HINT_SUPPORTS_DARK_TEXT`。それがない場合(API 27〜28。このアプリの minSdk は 29 なので実際には通らない)は、
+ * 判定の材料: API 31 以上では `HINT_SUPPORTS_DARK_TEXT`(`getColorHints` は API 31 から公開)。API 29〜30 は、
  * 主な色の相対輝度。取得できない(ライブ壁紙など)ときは Light(v0.2 と同じ)。
  *
  * [refresh] は、`MainActivity` の `onStart`(1 回)と、壁紙が変わったとき(`OnColorsChangedListener`。[start]〜[stop])に呼ぶ。
@@ -69,7 +69,7 @@ class WallpaperTone(context: Context, scope: CoroutineScope, settings: StateFlow
     private fun read(): Info {
         val colors: WallpaperColors = runCatching { manager?.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
             ?: return Info(null, null)
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (Build.VERSION.SDK_INT >= 31) {
             return Info((colors.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0, null)
         }
         val c = colors.primaryColor
