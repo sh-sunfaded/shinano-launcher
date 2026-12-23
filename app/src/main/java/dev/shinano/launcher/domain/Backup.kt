@@ -5,10 +5,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.io.encoding.Base64
 
 /**
  * バックアップの中身(SPEC-v0.2 BK1)。Shinano 独自の 1 つの JSON(版番号つき)。
- * 含める: お気に入り、非表示、ポップアップの設定(ウィジェットの ID は含めない)、設定値、使用頻度。
+ * 含める: お気に入り、非表示、ポップアップの設定(ウィジェットの ID は含めない)、設定値、使用頻度、代わりのアイコン(M17)。
  * 含めない: 壁紙、ショートカット、ウィジェットの中身。
  */
 @Serializable
@@ -20,6 +21,8 @@ data class BackupDoc(
     val popups: Map<String, PopupConfig> = emptyMap(),
     val settings: Settings = Settings(),
     val usage: UsageData = UsageData(),
+    /** 代わりのアイコン(package → PNG の Base64)。M17 より前のバックアップにはない(null)。 */
+    val icons: Map<String, String>? = null,
 )
 
 /** 読み込みの結果。 */
@@ -70,13 +73,23 @@ object BackupOps {
         popups: Map<String, PopupConfig>,
         settings: Settings,
         usage: UsageData,
+        icons: Map<String, String> = emptyMap(),
     ): BackupDoc = BackupDoc(
         favorites = favorites,
         hidden = hidden.sorted(),
         popups = popups.mapValues { it.value.copy(widgets = emptyList()) }.filterValues { !it.isDefault }.toSortedMap(),
         settings = settings,
         usage = usage,
+        icons = icons.toSortedMap(),
     )
+
+    fun encodeIcons(icons: Map<String, ByteArray>): Map<String, String> = icons.mapValues { Base64.encode(it.value) }
+
+    /** 壊れた値と、package 名でないキーは捨てる。 */
+    fun decodeIcons(icons: Map<String, String>): Map<String, ByteArray> = icons.entries.mapNotNull { (pkg, text) ->
+        if (!CustomIconRules.isValidPackage(pkg)) return@mapNotNull null
+        runCatching { Base64.decode(text) }.getOrNull()?.let { pkg to it }
+    }.toMap()
 
     /** 入っていないアプリの記録を捨てる(別の端末のバックアップを戻すとき)。 */
     fun filterInstalled(doc: BackupDoc, installed: Set<String>): BackupDoc = doc.copy(
@@ -91,6 +104,7 @@ object BackupOps {
             search = doc.usage.search.filterKeys { it in installed },
             lastSearch = doc.usage.lastSearch?.takeIf { it in installed },
         ),
+        icons = doc.icons?.filterKeys { it in installed },
     )
 
     /**

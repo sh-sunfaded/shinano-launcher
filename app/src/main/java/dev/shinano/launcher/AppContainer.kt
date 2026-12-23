@@ -6,6 +6,7 @@ import dev.shinano.launcher.data.AppIconCache
 import dev.shinano.launcher.data.AppRepository
 import dev.shinano.launcher.data.FavoritesRepository
 import dev.shinano.launcher.data.BackupManager
+import dev.shinano.launcher.data.CustomIconStore
 import dev.shinano.launcher.data.HiddenAppsRepository
 import dev.shinano.launcher.data.MediaMonitor
 import dev.shinano.launcher.data.NotifBridge
@@ -39,6 +40,8 @@ object AppContainer {
         private set
     lateinit var iconCache: AppIconCache
         private set
+    lateinit var customIcons: CustomIconStore
+        private set
     lateinit var favoritesRepository: FavoritesRepository
         private set
     lateinit var notifBridge: NotifBridge
@@ -69,7 +72,8 @@ object AppContainer {
         if (initialized) return
         val context = app.applicationContext
         appRepository = AppRepository(context)
-        iconCache = AppIconCache(context, appRepository)
+        customIcons = CustomIconStore(context)
+        iconCache = AppIconCache(context, appRepository, customIcons)
         favoritesRepository = FavoritesRepository(context, appScope)
         usageRepository = UsageRepository(context, appScope)
         hiddenAppsRepository = HiddenAppsRepository(context, appScope)
@@ -78,7 +82,7 @@ object AppContainer {
         widgetHost = WidgetHostController(context)
         settingsRepository = SettingsRepository(context, appScope)
         notifBridge = NotifBridge(context, appScope)
-        backupManager = BackupManager(favoritesRepository, hiddenAppsRepository, popupConfigRepository, settingsRepository, usageRepository, appRepository)
+        backupManager = BackupManager(favoritesRepository, hiddenAppsRepository, popupConfigRepository, settingsRepository, usageRepository, appRepository, customIcons)
         wallpaperTone = WallpaperTone(context, appScope, settingsRepository.settings)
         mediaMonitor = MediaMonitor(context, appScope, settingsRepository.settings, notifBridge.listenerEnabled)
         notifBridge.refreshEnabled()
@@ -104,6 +108,7 @@ object AppContainer {
                 usageRepository.prune(installed)
                 hiddenAppsRepository.prune(installed)
                 pruneWidgets(installed)
+                customIcons.prune(installed)
             }
         }
     }

@@ -4,6 +4,11 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
 import android.util.Log
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -233,6 +238,28 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
 
     val density = LocalDensity.current
     val context = LocalContext.current
+    // 代わりのアイコン(M17): システムの写真の選択画面を開く(権限なし)。選んでいる間に Activity が作り直されても、対象を覚えておく。
+    val customIcons by AppContainer.customIcons.stamps.collectAsStateWithLifecycle()
+    var iconTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    val showIconError = {
+        Toast.makeText(context.applicationContext, R.string.icon_load_failed, Toast.LENGTH_SHORT).show()
+    }
+    val pickIcon = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val target = iconTarget
+        iconTarget = null
+        if (uri != null && target != null) viewModel.setCustomIcon(target, uri, onFailure = showIconError)
+    }
+    val editIcon = { packageName: String ->
+        iconTarget = packageName
+        viewModel.closeSheet()
+        try {
+            pickIcon.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (e: ActivityNotFoundException) {
+            Log.w("HomeScreen", "photo picker not found", e)
+            showIconError()
+        }
+    }
+
     val swipeUpThresholdPx = with(density) { SWIPE_UP_THRESHOLD.toPx() }
     val swipeUp = remember(swipeUpThresholdPx) {
         SwipeConnection(swipeUpThresholdPx, downward = false) { viewModel.onSwipeUp() }
@@ -439,11 +466,14 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                         app = app,
                         target = t,
                         isFavorite = app.packageName in state.favoritePackages,
+                        hasCustomIcon = app.packageName in customIcons,
                         progress = { sheetProgress.value },
                         onClose = viewModel::closeSheet,
                         onFavorite = { viewModel.addFavoriteAndClose(app.packageName) },
                         onEditFavorites = viewModel::openEditFavorites,
                         onEditPopup = { viewModel.openEditPopup(app.packageName) },
+                        onEditIcon = { editIcon(app.packageName) },
+                        onResetIcon = { viewModel.resetIconAndClose(app.packageName) },
                         onAppInfo = { viewModel.openAppInfoAndClose(app.packageName) },
                         onUninstall = { viewModel.uninstallAndClose(app.packageName) },
                         onHide = { viewModel.hideApp(app.packageName) },
