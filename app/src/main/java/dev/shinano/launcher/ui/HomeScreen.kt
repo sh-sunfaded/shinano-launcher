@@ -276,8 +276,8 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val popupActions = remember(viewModel) {
         PopupActions(
             onClose = viewModel::closePopup,
-            onLaunchApp = { viewModel.uiState.value.nav.popup?.let { viewModel.launch(it.packageName) } },
-            onLaunchOtherApp = viewModel::launch,
+            onLaunchApp = { viewModel.uiState.value.nav.popup?.let { viewModel.launchFromHome(it.packageName) } },
+            onLaunchOtherApp = { viewModel.launch(it) },
             onShortcut = viewModel::startShortcut,
             onOpenNotification = viewModel::openNotification,
             onDismiss = viewModel::dismissNotification,
@@ -305,10 +305,10 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         FavoritesList(
             state = state,
-            onLaunch = { viewModel.launch(it) },
+            onLaunch = viewModel::launchFromHome,
             onLongPress = { viewModel.openSheet(it, fromList = false) },
             onSwipeRight = { pkg, yPx -> viewModel.openPopup(pkg, yPx / density.density) },
-            onSwipeLeft = { viewModel.launch(it) },
+            onSwipeLeft = viewModel::launchFromHome,
             onMediaPrevious = viewModel::mediaPrevious,
             onMediaPlayPause = viewModel::mediaPlayPause,
             onMediaNext = viewModel::mediaNext,
@@ -340,7 +340,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             AllAppsOverlay(
                 state = state,
                 progress = { progress.value },
-                onLaunch = viewModel::launch,
+                onLaunch = { viewModel.launch(it) },
                 onLongPress = { viewModel.openSheet(it, fromList = true) },
                 onOpenSearch = viewModel::openSearch,
                 onOpenSettings = { SettingsActivity.start(context) },

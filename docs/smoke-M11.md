@@ -48,7 +48,7 @@
 
 ### 5. 本文のタップ(NT10)
 
-- 通知の本文(タイトル・画像・本文)をタップ。 → 通知の `contentIntent` が走る(`logcat` に `START … PendingIntentRecord`)。Shinano に戻ると(または、ホームボタンのない状態で Shinano を前面にすると)、**カードが開いたまま**、通知もそのまま。`contentIntent` がなければ、そのアプリを起動する。
+- 通知の本文(タイトル・画像・本文)をタップ。 → 通知の `contentIntent` が走る(`logcat` に `START … PendingIntentRecord`)。Shinano に戻ると(または、ホームボタンのない状態で Shinano を前面にすると)、**カードが開いたまま**。押すと消える設定(`autoCancel`)の通知は、カード・ホーム・通知欄から消える(それ以外は残る)。ホームの通知が出ている行のタップ・左スワイプでアプリを開いたときも、そのアプリの `autoCancel` の通知は消える。`contentIntent` がなければ、そのアプリを起動する。
 
 ### 6. 通知アクセス・切断(NT11・NT12)
 
