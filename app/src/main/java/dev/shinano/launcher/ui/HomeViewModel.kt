@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.AppGrouping
+import dev.shinano.launcher.domain.CustomIconShape
 import dev.shinano.launcher.domain.EditFavorites
 import dev.shinano.launcher.data.ShortcutEntry
 import dev.shinano.launcher.domain.PopupTarget
@@ -365,6 +366,11 @@ class HomeViewModel : ViewModel() {
     /** 写真の選択画面で選んだ画像を、アプリのアイコンにする。読めなければ [onFailure]。 */
     fun setCustomIcon(packageName: String, uri: Uri, onFailure: () -> Unit) {
         viewModelScope.launch { if (!customIcons.set(packageName, uri)) onFailure() }
+    }
+
+    /** シートの `Icon shape`(`Square` / `Round`)。シートは開いたままにする。 */
+    fun setIconShape(packageName: String, shape: CustomIconShape) {
+        viewModelScope.launch { customIcons.setShape(packageName, shape) }
     }
 
     /** シートの `Reset icon`: 元のアイコンに戻して、シートを閉じる。 */

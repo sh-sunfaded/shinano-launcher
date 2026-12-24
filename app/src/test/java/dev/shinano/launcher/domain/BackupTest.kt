@@ -147,4 +147,11 @@ class BackupTest {
         val d = BackupOps.create(emptyList(), emptySet(), emptyMap(), Settings(), UsageData(), mapOf("a" to "AA==", "gone" to "AA=="))
         assertEquals(setOf("a"), BackupOps.filterInstalled(d, setOf("a")).icons?.keys)
     }
+
+    @Test fun iconShapes_roundTrip_andDropUnknownValues() {
+        val d = BackupOps.create(emptyList(), emptySet(), emptyMap(), Settings(), UsageData(), iconShapes = mapOf("a" to CustomIconShape.ROUND))
+        val back = (BackupCodec.decode(BackupCodec.encode(d)) as BackupDecoded.Ok).doc
+        assertEquals(mapOf("a" to CustomIconShape.ROUND), BackupOps.decodeShapes(back.iconShapes!!))
+        assertTrue(BackupOps.decodeShapes(mapOf("a" to "star")).isEmpty())
+    }
 }

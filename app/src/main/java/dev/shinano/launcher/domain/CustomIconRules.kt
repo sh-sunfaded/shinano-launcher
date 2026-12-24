@@ -1,5 +1,15 @@
 package dev.shinano.launcher.domain
 
+/** 代わりのアイコン 1 つごとに選べる形。[key] は保存・バックアップで使う値。 */
+enum class CustomIconShape(val key: String) {
+    SQUARE("square"),
+    ROUND("round");
+
+    companion object {
+        fun fromKey(key: String?): CustomIconShape? = entries.firstOrNull { it.key == key }
+    }
+}
+
 /** 代わりのアイコン(M17)の純粋な規則。 */
 object CustomIconRules {
     /** 保存する画像の一辺(px)。アイコンは 48 dp までなので、密度 4.0 の端末でも足りる。 */
@@ -12,6 +22,14 @@ object CustomIconRules {
 
     /** 縮小(または拡大)後の大きさと、中央の正方形の左上。 */
     data class CenterSquare(val width: Int, val height: Int, val left: Int, val top: Int)
+
+    /** 実際に描く形。選んでいれば全体の設定より優先する。ただし `Dots` は画像を出さない設定なので、そのまま。 */
+    fun effectiveShape(global: IconShape, custom: CustomIconShape?): IconShape = when {
+        global == IconShape.DOTS -> IconShape.DOTS
+        custom == CustomIconShape.ROUND -> IconShape.CIRCLE
+        custom == CustomIconShape.SQUARE -> IconShape.DEFAULT
+        else -> global
+    }
 
     /** 短い辺を [size] にそろえて、中央を [size] 角に切り抜くための値。元の大きさが不正なら null。 */
     fun centerSquare(sourceWidth: Int, sourceHeight: Int, size: Int = SIZE_PX): CenterSquare? {

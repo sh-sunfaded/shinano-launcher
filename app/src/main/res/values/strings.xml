@@ -22,6 +22,9 @@
     <string name="sheet_edit_favorites">Edit favorites</string>
     <string name="sheet_edit_icon">Edit icon</string>
     <string name="sheet_reset_icon">Reset icon</string>
+    <string name="sheet_icon_shape">Icon shape</string>
+    <string name="sheet_icon_square">Square</string>
+    <string name="sheet_icon_round">Round</string>
     <string name="icon_load_failed">画像を読み込めませんでした</string>
     <string name="sheet_app_info">App info</string>
     <string name="sheet_uninstall">Uninstall</string>
