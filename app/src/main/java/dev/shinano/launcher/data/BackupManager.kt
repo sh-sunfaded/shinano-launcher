@@ -22,6 +22,7 @@ class BackupManager(
     private val settings: SettingsRepository,
     private val usage: UsageRepository,
     private val apps: AppRepository,
+    private val icons: CustomIconStore,
 ) {
     /** 今の状態から、バックアップの JSON を作る。 */
     fun create(): String = BackupCodec.encode(
@@ -31,6 +32,7 @@ class BackupManager(
             popups = popups.configs.value,
             settings = settings.settings.value,
             usage = usage.usage.value,
+            icons = BackupOps.encodeIcons(icons.export()),
         ),
     )
 
@@ -49,6 +51,8 @@ class BackupManager(
         popups.updateAll { current -> BackupOps.mergePopups(current, d.popups) }
         settings.update { d.settings }
         usage.replace(d.usage)
+        // M17 より前のバックアップ(null)は、今の代わりのアイコンをそのままにする。
+        d.icons?.let { icons.replaceAll(BackupOps.decodeIcons(it)) }
         return RestoreResult.Restored(d.favorites.size)
     }
 }

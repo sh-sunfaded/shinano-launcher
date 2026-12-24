@@ -13,6 +13,7 @@ import dev.shinano.launcher.ui.theme.LocalHomeTone
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
@@ -29,8 +30,11 @@ import dev.shinano.launcher.AppContainer
 internal fun AppIcon(packageName: String, size: Dp) {
     val shape = LocalIconShape.current
     val tone = LocalHomeTone.current
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, packageName) {
-        value = AppContainer.iconCache.get(packageName)
+    // 代わりのアイコン(M17)を設定・解除すると版が変わり、読み直す(読み終わるまでは前の画像を出したまま)。
+    val customStamps by AppContainer.customIcons.stamps.collectAsState()
+    val customStamp = customStamps[packageName]
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, packageName, customStamp) {
+        value = AppContainer.iconCache.get(packageName, customStamp)
     }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         if (shape == IconShape.DOTS) {

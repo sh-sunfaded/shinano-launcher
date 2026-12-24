@@ -20,6 +20,9 @@
     <!-- 長押しシート・Edit favorites(SPEC-v0.2 LP1〜LP6)。機能名は観察した英語表記のまま使う(第1節)。 -->
     <string name="sheet_favorite">Favorite</string>
     <string name="sheet_edit_favorites">Edit favorites</string>
+    <string name="sheet_edit_icon">Edit icon</string>
+    <string name="sheet_reset_icon">Reset icon</string>
+    <string name="icon_load_failed">画像を読み込めませんでした</string>
     <string name="sheet_app_info">App info</string>
     <string name="sheet_uninstall">Uninstall</string>
     <string name="sheet_advanced">Advanced</string>

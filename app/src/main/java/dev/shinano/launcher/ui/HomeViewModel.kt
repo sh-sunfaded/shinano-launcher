@@ -19,6 +19,7 @@ import dev.shinano.launcher.data.WidgetApp
 import dev.shinano.launcher.data.WidgetProvider
 import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import dev.shinano.launcher.domain.SheetTarget
@@ -57,6 +58,7 @@ class HomeViewModel : ViewModel() {
     private val popupConfigs = AppContainer.popupConfigRepository
     private val widgetHost = AppContainer.widgetHost
     private val settingsRepo = AppContainer.settingsRepository
+    private val customIcons = AppContainer.customIcons
 
     private val nav = MutableStateFlow(NavState())
     private val query = MutableStateFlow("")
@@ -356,6 +358,19 @@ class HomeViewModel : ViewModel() {
     fun removeWidget(host: String, id: Int) {
         updateConfig(host) { PopupConfigs.removeWidget(it, id) }
         widgetHost.delete(id)
+    }
+
+    // ---- 代わりのアイコン(M17) ----
+
+    /** 写真の選択画面で選んだ画像を、アプリのアイコンにする。読めなければ [onFailure]。 */
+    fun setCustomIcon(packageName: String, uri: Uri, onFailure: () -> Unit) {
+        viewModelScope.launch { if (!customIcons.set(packageName, uri)) onFailure() }
+    }
+
+    /** シートの `Reset icon`: 元のアイコンに戻して、シートを閉じる。 */
+    fun resetIconAndClose(packageName: String) {
+        viewModelScope.launch { customIcons.clear(packageName) }
+        closeSheet()
     }
 
     /** `Hide from app list`(LP6)。シートを閉じる。戻す操作は、設定の `Hide Apps`(M13)。 */

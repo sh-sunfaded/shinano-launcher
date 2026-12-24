@@ -264,3 +264,16 @@ M14 メディアプレイヤー・バックアップ(MD1・BK1)/ M15 仕上げ�
 - 設定 > `Look`: アイコン形状の上に、見出し行 `Text color`(副題 `Match your wallpaper`)と、ラジオ `Auto`(副題 `Follow the brightness of your wallpaper`)/ `Light`(`White text`)/ `Dark`(`Dark text, for bright wallpapers`)。副題は仕様にない自前の文言(暫定)。[M16]
 - `tools/contrast.py`: 静止画(`capture.sh shot`)と `ui` の XML から、文字と背景のコントラスト比(WCAG)を測る読み取り専用のツール(完了条件 5 のため。Pillow を使う。既存の画像で動作を確認)。[M16]
 - 右端の索引(`IndexWave`)から振動を取り除いた。触れた瞬間・記号が変わるたび・離した瞬間の `CLOCK_TICK` を止めた(SPEC-v0.2 IX9 を取り下げ。ユーザーの指示)。長押しの確定の振動と設定 `Allow Haptic Feedback` は従来どおり。[索引の振動の削除]
+
+## M17 代わりのアイコン(本人の指示)
+
+- 【SPEC と異なる】**アプリごとのアイコン変更を追加した**: SPEC-v0.2 LP7・第 11 節は `Edit icon/name` を作らないと決めているが、本人の指示で、アイコンだけを作る(名前の変更は作らない)。[M17]
+- 入り口は長押しシート(ホーム・全アプリ一覧の両方)の `Edit icon` と、設定済みのときだけ出る `Reset icon`。`Edit favorites` / `Favorite` の直下に置く: 長押しから 1 回で届くように。文言はシートのほかの項目に合わせて英語。[M17]
+- 画像はシステムの写真の選択画面(`ActivityResultContracts.PickVisualMedia`)で選ぶ: 権限も依存も増えないため。[M17]
+- 画像は中央の正方形に切り抜き、192 px の PNG にしてアプリ内に保存する(切り抜き位置の調整画面は作らない): 元の画像を消しても変わらず、常駐メモリも増えないように。動く画像は最初の 1 コマ。[M17]
+- 代わりのアイコンにもアイコン形状の設定を効かせる(`Default` は切り抜きなし、`Dots` は点のまま): ほかのアイコンと扱いをそろえる。[M17]
+- 代わりのアイコンは、Shinano がアプリのアイコンを出す場所すべてに反映する(ホーム・全アプリ一覧・検索・ポップアップ・編集画面・設定)。ショートカットのアイコンと、通知の送信者の画像は変えない。[M17]
+- アンインストールしたアプリの画像は、次の起動時に捨てる(お気に入りなどと同じ)。[M17]
+- バックアップに `icons`(package → PNG の Base64)を足した(版番号は 1 のまま)。このキーがない以前のバックアップを戻すときは、今の画像をそのまま残す。読み込みの上限は 5 MB から 32 MB にした(画像の分)。[M17]
+- 【SPEC と異なる】壁紙の明暗の判定で `colorHints` を使うのは API 31 以上にし、API 29〜30 は主な色の相対輝度(TX2 の API 27〜28 と同じ方法、TX3 のヒステリシスも同じ)にした: SPEC-M16 TX2 は API 29 以上で `colorHints` としているが、`getColorHints` が公開されたのは API 31 のため。[M17 の修正]
+- 会話形式の通知の最新メッセージは、API 29 では androidx の `NotificationCompat.MessagingStyle` で読む: `getMessagesFromBundleArray` は API 30 からのため。[M17 の修正]

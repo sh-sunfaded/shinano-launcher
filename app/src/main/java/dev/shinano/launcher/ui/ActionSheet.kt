@@ -59,7 +59,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** 項目のアイコンの図柄(36 dp の円の中に線で描く。素材は複製せず、自前の簡単な図)。 */
-private enum class SheetIcon { Star, List, Info, Trash, EyeOff, Gear, Popup, More }
+private enum class SheetIcon { Star, List, Info, Trash, EyeOff, Gear, Popup, More, Image, Undo }
 
 /**
  * 行の長押しで出るボトムシート(SPEC-v0.2 LP1〜LP4・LP6、根拠 A-07・C-05)。ホームまたは全アプリ一覧の上に載る。
@@ -69,7 +69,8 @@ private enum class SheetIcon { Star, List, Info, Trash, EyeOff, Gear, Popup, Mor
  *   見出し(固定): アプリのアイコン約 32 dp + アプリ名約 24 sp。
  * - 項目はカード(`#222D47`、高さ 64 dp、カード間 4 dp、幅 368 dp、まとまり間 約 28 dp)。カードの中: アイコン円 36 dp
  *   (カードの左から 16 dp)、ラベルはカードの左から 70 dp、約 16 sp。
- * - 内容: ①`Favorite`(全アプリ一覧の行で、お気に入りでないとき)または `Edit favorites` / `App info` / `Uninstall`
+ * - 内容: ①`Favorite`(全アプリ一覧の行で、お気に入りでないとき)または `Edit favorites` / `Edit icon`(M17)/
+ *   `Reset icon`(代わりのアイコンがあるとき)/ `App info` / `Uninstall`
  *   (システムアプリは `Hide from app list`)②`Advanced`(展開式): `Edit <App> pop-up`(M12)/ `Hide from app list` ③`Shinano settings`(M13)。
  *   `Edit <App> pop-up` は `Edit <App> pop-up` 画面(M12)を開く。`Shinano settings` は設定画面(`SettingsActivity`。M13)を開く。
  */
@@ -78,11 +79,14 @@ fun ActionSheet(
     app: AppEntry,
     target: SheetTarget,
     isFavorite: Boolean,
+    hasCustomIcon: Boolean,
     progress: () -> Float,
     onClose: () -> Unit,
     onFavorite: () -> Unit,
     onEditFavorites: () -> Unit,
     onEditPopup: () -> Unit,
+    onEditIcon: () -> Unit,
+    onResetIcon: () -> Unit,
     onAppInfo: () -> Unit,
     onUninstall: () -> Unit,
     onHide: () -> Unit,
@@ -143,6 +147,10 @@ fun ActionSheet(
                     SheetCard(SheetIcon.Star, stringResource(R.string.sheet_favorite), onClick = onFavorite)
                 } else {
                     SheetCard(SheetIcon.List, stringResource(R.string.sheet_edit_favorites), onClick = onEditFavorites)
+                }
+                SheetCard(SheetIcon.Image, stringResource(R.string.sheet_edit_icon), onClick = onEditIcon)
+                if (hasCustomIcon) {
+                    SheetCard(SheetIcon.Undo, stringResource(R.string.sheet_reset_icon), onClick = onResetIcon)
                 }
                 SheetCard(SheetIcon.Info, stringResource(R.string.sheet_app_info), onClick = onAppInfo)
                 if (app.isSystem) {
@@ -287,6 +295,25 @@ private fun DrawScope.drawGlyph(icon: SheetIcon) {
             drawLine(ink, Offset(w * 0.34f, w * 0.54f), Offset(w * 0.54f, w * 0.54f), strokeWidth = sw, cap = StrokeCap.Round)
         }
         SheetIcon.More -> for (i in 0..2) drawCircle(ink, radius = sw * 0.85f, center = Offset(w * (0.34f + 0.16f * i), c.y))
+        SheetIcon.Image -> {
+            drawRoundRect(ink, topLeft = Offset(w * 0.27f, w * 0.29f), size = androidx.compose.ui.geometry.Size(w * 0.46f, w * 0.42f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.06f), style = stroke)
+            drawCircle(ink, radius = sw * 0.8f, center = Offset(w * 0.40f, w * 0.41f))
+            val hill = Path().apply {
+                moveTo(w * 0.30f, w * 0.66f); lineTo(w * 0.44f, w * 0.53f); lineTo(w * 0.52f, w * 0.60f); lineTo(w * 0.61f, w * 0.50f); lineTo(w * 0.72f, w * 0.62f)
+            }
+            drawPath(hill, ink, style = stroke)
+        }
+        SheetIcon.Undo -> {
+            val turn = Path().apply {
+                moveTo(w * 0.34f, w * 0.40f); lineTo(w * 0.58f, w * 0.40f)
+                quadraticTo(w * 0.72f, w * 0.40f, w * 0.72f, w * 0.53f)
+                quadraticTo(w * 0.72f, w * 0.66f, w * 0.58f, w * 0.66f)
+                lineTo(w * 0.40f, w * 0.66f)
+            }
+            drawPath(turn, ink, style = stroke)
+            val head = Path().apply { moveTo(w * 0.43f, w * 0.30f); lineTo(w * 0.32f, w * 0.40f); lineTo(w * 0.43f, w * 0.50f) }
+            drawPath(head, ink, style = stroke)
+        }
     }
 }
 

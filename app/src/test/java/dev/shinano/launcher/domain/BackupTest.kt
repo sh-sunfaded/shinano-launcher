@@ -1,5 +1,6 @@
 package dev.shinano.launcher.domain
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -123,5 +124,27 @@ class BackupTest {
         assertEquals("p", MediaRules.pick(listOf(olderPaused, paused), now)?.key)
         assertNull(MediaRules.pick(listOf(cand("x", MediaRules.Phase.OTHER), cand("y", MediaRules.Phase.PAUSED, pausedSince = now - 9 * 60_000L)), now))
         assertNull(MediaRules.pick(emptyList(), now))
+    }
+
+    @Test fun icons_roundTripThroughJson() {
+        val bytes = byteArrayOf(0, 1, 2, -1)
+        val d = BackupOps.create(emptyList(), emptySet(), emptyMap(), Settings(), UsageData(), BackupOps.encodeIcons(mapOf("com.a" to bytes)))
+        val back = (BackupCodec.decode(BackupCodec.encode(d)) as BackupDecoded.Ok).doc
+        assertArrayEquals(bytes, BackupOps.decodeIcons(back.icons!!).getValue("com.a"))
+    }
+
+    @Test fun backup_withoutIcons_isNull_soCurrentIconsAreKept() {
+        val old = """{"app":"shinano-launcher","version":1,"favorites":["a"]}"""
+        assertNull((BackupCodec.decode(old) as BackupDecoded.Ok).doc.icons)
+    }
+
+    @Test fun icons_dropBrokenValuesAndBadNames() {
+        val decoded = BackupOps.decodeIcons(mapOf("com.ok" to "AAEC", "com.broken" to "!!!", "../evil" to "AAEC"))
+        assertEquals(setOf("com.ok"), decoded.keys)
+    }
+
+    @Test fun filterInstalled_dropsIconsOfMissingApps() {
+        val d = BackupOps.create(emptyList(), emptySet(), emptyMap(), Settings(), UsageData(), mapOf("a" to "AA==", "gone" to "AA=="))
+        assertEquals(setOf("a"), BackupOps.filterInstalled(d, setOf("a")).icons?.keys)
     }
 }

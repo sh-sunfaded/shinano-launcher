@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.shinano.launcher.domain.LimitedRead
 import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.IconShape
 import dev.shinano.launcher.domain.Settings
@@ -108,8 +109,7 @@ fun SettingsHost(onExit: () -> Unit) {
                 val text = withContext(Dispatchers.IO) {
                     runCatching {
                         context.contentResolver.openInputStream(uri)!!.use { input ->
-                            val bytes = input.readNBytes(MAX_BACKUP_BYTES + 1)
-                            if (bytes.size > MAX_BACKUP_BYTES) null else String(bytes)
+                            LimitedRead.readAtMost(input, MAX_BACKUP_BYTES)?.let(::String)
                         }
                     }.getOrNull()
                 }
@@ -379,7 +379,7 @@ private fun BackupSheet(message: String?, onCreate: () -> Unit, onRestore: () ->
         ) {
             BasicText(text = "Backup & Restore", style = TextStyle(color = TEXT, fontSize = 24.sp, fontWeight = FontWeight.Medium))
             BasicText(
-                text = "Save your favorites, hidden apps, pop-ups, settings and usage to a file, and restore them later. Wallpaper, shortcuts and widgets are not included.",
+                text = "Save your favorites, hidden apps, pop-ups, settings, usage and custom icons to a file, and restore them later. Wallpaper, shortcuts and widgets are not included.",
                 style = TextStyle(color = SUB, fontSize = 14.sp, lineHeight = 19.sp),
                 modifier = Modifier.padding(bottom = 12.dp),
             )
@@ -472,7 +472,7 @@ private fun versionName(): String {
 }
 
 /** 読み込むバックアップの上限(普通は数十 KB。壊れた・無関係な大きなファイルを読まないため)。 */
-private const val MAX_BACKUP_BYTES = 5 * 1024 * 1024
+private const val MAX_BACKUP_BYTES = 32 * 1024 * 1024
 
 private val BG = Color(0xFF0A122A)
 private val CARD = Color(0xFF222D47)
