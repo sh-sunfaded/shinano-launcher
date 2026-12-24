@@ -10,6 +10,7 @@ import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.AppGrouping
 import dev.shinano.launcher.domain.CustomIconShape
 import dev.shinano.launcher.domain.EditFavorites
+import dev.shinano.launcher.domain.FavoritesOps
 import dev.shinano.launcher.data.ShortcutEntry
 import dev.shinano.launcher.domain.PopupTarget
 import dev.shinano.launcher.domain.Settings
@@ -130,7 +131,7 @@ class HomeViewModel : ViewModel() {
         val sections = AppGrouping.group(all.filter { it.packageName !in hidden }, u.home.takeIf { settings.sortByUsage })
         HomeUiState(
             ready = ready && favs != null,
-            favorites = favEntries,
+            favorites = FavoritesOps.onHome(favEntries),
             favoritePackages = favEntries.mapTo(HashSet()) { it.packageName },
             nav = n,
             sections = sections,
@@ -177,7 +178,7 @@ class HomeViewModel : ViewModel() {
         } else {
             null
         }
-        val onHome = b.favoritePackages + listOfNotNull(suggested?.packageName)
+        val onHome = b.favorites.mapTo(HashSet()) { it.packageName } + listOfNotNull(suggested?.packageName)
         b.copy(
             suggestedApp = suggested,
             media = media,
@@ -398,9 +399,20 @@ class HomeViewModel : ViewModel() {
     }
 
     /** ホーム・全アプリ一覧の行のタップ起動。起動したときは、全アプリ一覧を閉じてホームに戻る(DR1)。使用頻度を数える。 */
-    fun launch(packageName: String) {
-        if (apps.launch(packageName)) viewModelScope.launch { usage.record(packageName, UsageChannel.HOME) }
+    fun launch(packageName: String): Boolean {
+        val launched = apps.launch(packageName)
+        if (launched) viewModelScope.launch { usage.record(packageName, UsageChannel.HOME) }
         applyNav { it.closeAll() }
+        return launched
+    }
+
+    /**
+     * ホームの行(タップ・左スワイプ)と、ポップアップの見出しからの起動。通知が出ているアプリなら、開いた通知を消す
+     * (消さないと、アプリを開いてもホームに残り続ける)。
+     */
+    fun launchFromHome(packageName: String) {
+        val hasNotif = !uiState.value.notifByPkg[packageName].isNullOrEmpty()
+        if (launch(packageName) && hasNotif) notifs.opened(packageName, null)
     }
 
     /**
@@ -453,13 +465,14 @@ class HomeViewModel : ViewModel() {
 
     /**
      * 通知本文のタップ(NT10): contentIntent を送る。なければ(または送れなければ)当該アプリを起動する。
-     * 通知を消すのは通知の側の `autoCancel` に任せ、Shinano は消さない。**ポップアップカードは閉じない**(戻ってもカードが開いたまま)。
+     * 開けたら、`autoCancel` の通知は消す(リスナーから送った場合、OS は消さないため)。**ポップアップカードは閉じない**(戻ってもカードが開いたまま)。
      */
     fun openNotification(n: NotifSnapshot) {
         val intent = n.contentIntent
         if (intent != null) {
             try {
                 intent.send()
+                notifs.opened(n.packageName, n.key)
                 return
             } catch (e: PendingIntent.CanceledException) {
                 Log.w(TAG, "contentIntent canceled: ${n.packageName}", e)
@@ -467,7 +480,7 @@ class HomeViewModel : ViewModel() {
                 Log.w(TAG, "contentIntent failed: ${n.packageName}", e)
             }
         }
-        apps.launch(n.packageName)
+        if (apps.launch(n.packageName)) notifs.opened(n.packageName, n.key)
     }
 
     /**

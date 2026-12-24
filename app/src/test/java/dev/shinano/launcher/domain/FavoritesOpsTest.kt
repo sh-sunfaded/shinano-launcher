@@ -51,4 +51,10 @@ class FavoritesOpsTest {
             FavoritesCodec.decode("""{"v":2,"entries":[{"pkg":"a","x":1},{"pkg":"b"},{"pkg":"a"}]}"""),
         )
     }
+
+    @Test fun onHome_showsTheFirstEight() {
+        val many = (1..10).map { "p$it" }
+        assertEquals(many.subList(0, 8), FavoritesOps.onHome(many))
+        assertEquals(listOf("a"), FavoritesOps.onHome(listOf("a")))
+    }
 }

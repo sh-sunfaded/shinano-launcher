@@ -5,6 +5,12 @@ import kotlinx.serialization.json.Json
 
 /** お気に入り(packageName の順序付きリスト)に対する純粋な操作。 */
 object FavoritesOps {
+    /** ホームに表示するお気に入りの上限。登録の件数は制限せず、超えた分は保存したまま出さない。 */
+    const val HOME_LIMIT = 8
+
+    /** ホームに出すお気に入り: 並びの先頭から [HOME_LIMIT] 件。 */
+    fun <T> onHome(list: List<T>): List<T> = list.take(HOME_LIMIT)
+
     /** 追加した項目は末尾に入る(5.2)。登録済みなら何もしない。 */
     fun add(list: List<String>, pkg: String): List<String> = if (pkg in list) list else list + pkg
 

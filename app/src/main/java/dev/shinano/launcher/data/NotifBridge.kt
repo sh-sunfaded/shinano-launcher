@@ -18,6 +18,7 @@ import androidx.core.os.BundleCompat
 import dev.shinano.launcher.domain.NotifAction
 import dev.shinano.launcher.domain.NotifRules
 import dev.shinano.launcher.domain.NotifState
+import dev.shinano.launcher.domain.OpenedNotifs
 import dev.shinano.launcher.domain.RawNotif
 import dev.shinano.launcher.domain.ReplyTarget
 import dev.shinano.launcher.service.LauncherNotificationListener
@@ -41,6 +42,7 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
         class SettingChecked(val enabled: Boolean) : Event
         class Dismiss(val key: String) : Event
         class DismissAll(val packageName: String) : Event
+        class Opened(val packageName: String, val key: String?) : Event
     }
 
     private val ownPackage = context.packageName
@@ -86,6 +88,9 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
     /** NT7・NT8: そのアプリの通知を、グループの要約も含めてすべて消す(消せないもの = ongoing などは残る)。 */
     fun dismissAll(packageName: String) { events.trySend(Event.DismissAll(packageName)) }
 
+    /** 通知を押して開いた([key])、または通知の出ている行からアプリを開いた(null)。`autoCancel` の通知を消す([OpenedNotifs])。 */
+    fun opened(packageName: String, key: String?) { events.trySend(Event.Opened(packageName, key)) }
+
     /**
      * 設定上の通知アクセスの有効状態を再評価する(F10。Home が前面に戻るたびに呼ぶ)。
      * 無効なら古い通知を残さないよう状態もクリアする。
@@ -116,6 +121,19 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
             is Event.Dismiss -> service?.cancelNotification(event.key)
             is Event.DismissAll -> service?.let { svc ->
                 val keys = svc.activeNotifications.orEmpty().filter { it.packageName == event.packageName && it.isClearable }.map { it.key }
+                if (keys.isNotEmpty()) svc.cancelNotifications(keys.toTypedArray())
+            }
+            is Event.Opened -> service?.let { svc ->
+                val active = svc.activeNotifications.orEmpty().filter { it.packageName == event.packageName }.map {
+                    OpenedNotifs.Active(
+                        key = it.key,
+                        groupKey = it.groupKey,
+                        isGroupSummary = it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0,
+                        autoCancel = it.notification.flags and Notification.FLAG_AUTO_CANCEL != 0,
+                        clearable = it.isClearable,
+                    )
+                }
+                val keys = OpenedNotifs.keysToClear(active, event.key)
                 if (keys.isNotEmpty()) svc.cancelNotifications(keys.toTypedArray())
             }
             is Event.SettingChecked -> {
