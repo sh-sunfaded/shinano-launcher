@@ -20,6 +20,7 @@ import dev.shinano.launcher.domain.SearchRow
 data class HomeUiState(
     /** 列挙とお気に入りの両方の読み込みが済んだか。済むまで「0 件」表示を出さない。 */
     val ready: Boolean = false,
+    /** ホームに出すお気に入り(先頭から 8 件まで)。[favoritePackages] は、超えた分も含む登録のすべて。 */
     val favorites: List<AppEntry> = emptyList(),
     val favoritePackages: Set<String> = emptySet(),
     /** 全アプリ一覧と索引の遷移(SPEC-v0.2 6.3)。画面の重なりと索引の状態は、ここから派生させる。 */

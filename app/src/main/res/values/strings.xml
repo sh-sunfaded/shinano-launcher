@@ -35,7 +35,7 @@
     <string name="sheet_shinano_settings">Shinano settings</string>
     <string name="edit_favorites_title">Your favorites</string>
     <string name="edit_favorites_desc1">Favorites appear on your home screen for quick access</string>
-    <string name="edit_favorites_desc2">Most people choose their 4 to 8 most-used apps</string>
+    <string name="edit_favorites_desc2">Your home screen shows up to 8, from the top of this list</string>
     <string name="edit_favorites_selected">Selected</string>
     <string name="edit_favorites_suggestions">Suggestions</string>
     <string name="edit_favorites_often">Often used</string>

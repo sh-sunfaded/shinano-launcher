@@ -10,6 +10,7 @@ import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.AppGrouping
 import dev.shinano.launcher.domain.CustomIconShape
 import dev.shinano.launcher.domain.EditFavorites
+import dev.shinano.launcher.domain.FavoritesOps
 import dev.shinano.launcher.data.ShortcutEntry
 import dev.shinano.launcher.domain.PopupTarget
 import dev.shinano.launcher.domain.Settings
@@ -130,7 +131,7 @@ class HomeViewModel : ViewModel() {
         val sections = AppGrouping.group(all.filter { it.packageName !in hidden }, u.home.takeIf { settings.sortByUsage })
         HomeUiState(
             ready = ready && favs != null,
-            favorites = favEntries,
+            favorites = FavoritesOps.onHome(favEntries),
             favoritePackages = favEntries.mapTo(HashSet()) { it.packageName },
             nav = n,
             sections = sections,
@@ -177,7 +178,7 @@ class HomeViewModel : ViewModel() {
         } else {
             null
         }
-        val onHome = b.favoritePackages + listOfNotNull(suggested?.packageName)
+        val onHome = b.favorites.mapTo(HashSet()) { it.packageName } + listOfNotNull(suggested?.packageName)
         b.copy(
             suggestedApp = suggested,
             media = media,
