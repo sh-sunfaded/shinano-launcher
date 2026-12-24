@@ -93,6 +93,7 @@ import dev.shinano.launcher.data.StatusBarController
 import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.Overlay
 import dev.shinano.launcher.domain.BarAppearance
+import dev.shinano.launcher.domain.CustomIconRules
 import dev.shinano.launcher.domain.Tone
 import dev.shinano.launcher.settings.SettingsActivity
 import kotlinx.coroutines.flow.first
@@ -240,6 +241,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val context = LocalContext.current
     // 代わりのアイコン(M17): システムの写真の選択画面を開く(権限なし)。選んでいる間に Activity が作り直されても、対象を覚えておく。
     val customIcons by AppContainer.customIcons.stamps.collectAsStateWithLifecycle()
+    val customIconShapes by AppContainer.customIcons.shapes.collectAsStateWithLifecycle()
     var iconTarget by rememberSaveable { mutableStateOf<String?>(null) }
     val showIconError = {
         Toast.makeText(context.applicationContext, R.string.icon_load_failed, Toast.LENGTH_SHORT).show()
@@ -250,8 +252,8 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
         if (uri != null && target != null) viewModel.setCustomIcon(target, uri, onFailure = showIconError)
     }
     val editIcon = { packageName: String ->
+        // シートは開いたままにする: 戻ってきたら、そのまま形(四角・丸)を選べるように。
         iconTarget = packageName
-        viewModel.closeSheet()
         try {
             pickIcon.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         } catch (e: ActivityNotFoundException) {
@@ -467,12 +469,14 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                         target = t,
                         isFavorite = app.packageName in state.favoritePackages,
                         hasCustomIcon = app.packageName in customIcons,
+                        iconShape = CustomIconRules.effectiveShape(settings.iconShape, customIconShapes[app.packageName]),
                         progress = { sheetProgress.value },
                         onClose = viewModel::closeSheet,
                         onFavorite = { viewModel.addFavoriteAndClose(app.packageName) },
                         onEditFavorites = viewModel::openEditFavorites,
                         onEditPopup = { viewModel.openEditPopup(app.packageName) },
                         onEditIcon = { editIcon(app.packageName) },
+                        onIconShape = { viewModel.setIconShape(app.packageName, it) },
                         onResetIcon = { viewModel.resetIconAndClose(app.packageName) },
                         onAppInfo = { viewModel.openAppInfoAndClose(app.packageName) },
                         onUninstall = { viewModel.uninstallAndClose(app.packageName) },

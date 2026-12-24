@@ -23,6 +23,8 @@ data class BackupDoc(
     val usage: UsageData = UsageData(),
     /** 代わりのアイコン(package → PNG の Base64)。M17 より前のバックアップにはない(null)。 */
     val icons: Map<String, String>? = null,
+    /** 形を選んだ代わりのアイコン(package → `square` / `round`)。 */
+    val iconShapes: Map<String, String>? = null,
 )
 
 /** 読み込みの結果。 */
@@ -74,6 +76,7 @@ object BackupOps {
         settings: Settings,
         usage: UsageData,
         icons: Map<String, String> = emptyMap(),
+        iconShapes: Map<String, CustomIconShape> = emptyMap(),
     ): BackupDoc = BackupDoc(
         favorites = favorites,
         hidden = hidden.sorted(),
@@ -81,6 +84,7 @@ object BackupOps {
         settings = settings,
         usage = usage,
         icons = icons.toSortedMap(),
+        iconShapes = iconShapes.mapValues { it.value.key }.toSortedMap(),
     )
 
     fun encodeIcons(icons: Map<String, ByteArray>): Map<String, String> = icons.mapValues { Base64.encode(it.value) }
@@ -90,6 +94,10 @@ object BackupOps {
         if (!CustomIconRules.isValidPackage(pkg)) return@mapNotNull null
         runCatching { Base64.decode(text) }.getOrNull()?.let { pkg to it }
     }.toMap()
+
+    /** 知らない値は捨てる(全体の設定に従う)。 */
+    fun decodeShapes(shapes: Map<String, String>): Map<String, CustomIconShape> =
+        shapes.entries.mapNotNull { (pkg, key) -> CustomIconShape.fromKey(key)?.let { pkg to it } }.toMap()
 
     /** 入っていないアプリの記録を捨てる(別の端末のバックアップを戻すとき)。 */
     fun filterInstalled(doc: BackupDoc, installed: Set<String>): BackupDoc = doc.copy(
@@ -105,6 +113,7 @@ object BackupOps {
             lastSearch = doc.usage.lastSearch?.takeIf { it in installed },
         ),
         icons = doc.icons?.filterKeys { it in installed },
+        iconShapes = doc.iconShapes?.filterKeys { it in installed },
     )
 
     /**

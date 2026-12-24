@@ -8,6 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import dev.shinano.launcher.domain.CustomIconRules
 import dev.shinano.launcher.domain.IconShape
 import dev.shinano.launcher.ui.theme.LocalHomeTone
 import androidx.compose.foundation.layout.Box
@@ -28,7 +29,9 @@ import dev.shinano.launcher.AppContainer
  */
 @Composable
 internal fun AppIcon(packageName: String, size: Dp) {
-    val shape = LocalIconShape.current
+    // 代わりのアイコンは、1 つごとに選んだ形を全体の設定より優先する(M17)。
+    val customShapes by AppContainer.customIcons.shapes.collectAsState()
+    val shape = CustomIconRules.effectiveShape(LocalIconShape.current, customShapes[packageName])
     val tone = LocalHomeTone.current
     // 代わりのアイコン(M17)を設定・解除すると版が変わり、読み直す(読み終わるまでは前の画像を出したまま)。
     val customStamps by AppContainer.customIcons.stamps.collectAsState()

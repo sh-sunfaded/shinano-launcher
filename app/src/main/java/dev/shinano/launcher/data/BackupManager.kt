@@ -33,6 +33,7 @@ class BackupManager(
             settings = settings.settings.value,
             usage = usage.usage.value,
             icons = BackupOps.encodeIcons(icons.export()),
+            iconShapes = icons.shapes.value,
         ),
     )
 
@@ -52,7 +53,7 @@ class BackupManager(
         settings.update { d.settings }
         usage.replace(d.usage)
         // M17 より前のバックアップ(null)は、今の代わりのアイコンをそのままにする。
-        d.icons?.let { icons.replaceAll(BackupOps.decodeIcons(it)) }
+        d.icons?.let { icons.replaceAll(BackupOps.decodeIcons(it), BackupOps.decodeShapes(d.iconShapes.orEmpty())) }
         return RestoreResult.Restored(d.favorites.size)
     }
 }

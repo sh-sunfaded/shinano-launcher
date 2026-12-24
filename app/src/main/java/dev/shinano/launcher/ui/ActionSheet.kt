@@ -1,6 +1,12 @@
 package dev.shinano.launcher.ui
 
 import androidx.compose.animation.animateContentSize
+import dev.shinano.launcher.domain.IconShape
+import dev.shinano.launcher.domain.CustomIconShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -80,12 +86,14 @@ fun ActionSheet(
     target: SheetTarget,
     isFavorite: Boolean,
     hasCustomIcon: Boolean,
+    iconShape: IconShape,
     progress: () -> Float,
     onClose: () -> Unit,
     onFavorite: () -> Unit,
     onEditFavorites: () -> Unit,
     onEditPopup: () -> Unit,
     onEditIcon: () -> Unit,
+    onIconShape: (CustomIconShape) -> Unit,
     onResetIcon: () -> Unit,
     onAppInfo: () -> Unit,
     onUninstall: () -> Unit,
@@ -150,6 +158,8 @@ fun ActionSheet(
                 }
                 SheetCard(SheetIcon.Image, stringResource(R.string.sheet_edit_icon), onClick = onEditIcon)
                 if (hasCustomIcon) {
+                    // `Dots` の設定では画像が出ないので、形は選ばせない。
+                    if (iconShape != IconShape.DOTS) IconShapeCard(iconShape, onIconShape)
                     SheetCard(SheetIcon.Undo, stringResource(R.string.sheet_reset_icon), onClick = onResetIcon)
                 }
                 SheetCard(SheetIcon.Info, stringResource(R.string.sheet_app_info), onClick = onAppInfo)
@@ -181,6 +191,48 @@ fun ActionSheet(
                 SheetCard(SheetIcon.Gear, stringResource(R.string.sheet_shinano_settings), onClick = onSettings)
             }
         }
+    }
+}
+
+/** 代わりのアイコンの形を選ぶカード。いま描いている形の側を塗る(`Rounded square` の設定に従っている間は、どちらも塗らない)。 */
+@Composable
+private fun IconShapeCard(current: IconShape, onSelect: (CustomIconShape) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(CARD_HEIGHT)
+            .clip(RoundedCornerShape(20.dp))
+            .background(CARD_FILL)
+            .padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(
+            text = stringResource(R.string.sheet_icon_shape),
+            style = TextStyle(color = SurfaceColors.Text, fontSize = 16.sp),
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+        )
+        ShapeChip(stringResource(R.string.sheet_icon_square), RectangleShape, current == IconShape.DEFAULT) { onSelect(CustomIconShape.SQUARE) }
+        Spacer(Modifier.width(8.dp))
+        ShapeChip(stringResource(R.string.sheet_icon_round), CircleShape, current == IconShape.CIRCLE) { onSelect(CustomIconShape.ROUND) }
+    }
+}
+
+@Composable
+private fun ShapeChip(label: String, shape: Shape, selected: Boolean, onClick: () -> Unit) {
+    val ink = if (selected) INK else SurfaceColors.Text
+    Row(
+        Modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) ICON_FILL else CARD_FILL_PRESSED)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(16.dp).clip(shape).background(ink))
+        Spacer(Modifier.width(8.dp))
+        BasicText(text = label, style = TextStyle(color = ink, fontSize = 14.sp), maxLines = 1)
     }
 }
 

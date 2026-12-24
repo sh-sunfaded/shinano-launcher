@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.net.Uri
 import android.util.Log
 import dev.shinano.launcher.domain.CustomIconRules
+import dev.shinano.launcher.domain.CustomIconShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +35,17 @@ class CustomIconStore(context: Context) {
     /** 代わりのアイコンがある package → 版。画像を差し替えるたびに版が変わるので、表示側はこれをキーに読み直す。 */
     val stamps: StateFlow<Map<String, Long>> = _stamps
 
+    private val _shapes = MutableStateFlow(
+        _stamps.value.keys.mapNotNull { pkg ->
+            CustomIconShape.fromKey(runCatching { shapeFile(pkg).readText() }.getOrNull())?.let { pkg to it }
+        }.toMap(),
+    )
+
+    /** 形を選んだ package → 形。無いものは全体の設定(アイコン形状)に従う。画像を差し替えても残る。 */
+    val shapes: StateFlow<Map<String, CustomIconShape>> = _shapes
+
+    private fun shapeFile(packageName: String) = File(dir, "$packageName.shape")
+
     private fun scan(): Map<String, Long> = dir.listFiles().orEmpty()
         .filter { it.name.endsWith(SUFFIX) }
         .map { it.name.removeSuffix(SUFFIX) }
@@ -51,6 +63,11 @@ class CustomIconStore(context: Context) {
         mutex.withLock { write(packageName) { ImageDecoder.createSource(resolver, uri) } }
     }
 
+    /** 代わりのアイコンの形を選ぶ。代わりのアイコンがなければ何もしない。 */
+    suspend fun setShape(packageName: String, shape: CustomIconShape) = withContext(Dispatchers.IO) {
+        mutex.withLock { writeShape(packageName, shape) }
+    }
+
     /** 元のアイコンに戻す。 */
     suspend fun clear(packageName: String) = withContext(Dispatchers.IO) {
         mutex.withLock { delete(packageName) }
@@ -62,10 +79,12 @@ class CustomIconStore(context: Context) {
     }.toMap()
 
     /** 復元: [icons] に無いものは元に戻し、あるものは選んだときと同じ処理を通して置く(壊れた画像は飛ばす)。 */
-    suspend fun replaceAll(icons: Map<String, ByteArray>) = withContext(Dispatchers.IO) {
+    suspend fun replaceAll(icons: Map<String, ByteArray>, shapes: Map<String, CustomIconShape>) = withContext(Dispatchers.IO) {
         mutex.withLock {
             (_stamps.value.keys - icons.keys).forEach(::delete)
-            icons.forEach { (pkg, bytes) -> write(pkg) { ImageDecoder.createSource(ByteBuffer.wrap(bytes)) } }
+            icons.forEach { (pkg, bytes) ->
+                if (write(pkg) { ImageDecoder.createSource(ByteBuffer.wrap(bytes)) }) writeShape(pkg, shapes[pkg])
+            }
         }
     }
 
@@ -77,7 +96,26 @@ class CustomIconStore(context: Context) {
     private fun delete(packageName: String) {
         if (!CustomIconRules.isValidPackage(packageName)) return
         val f = file(packageName)
-        if (f.delete() || !f.exists()) _stamps.update { it - packageName } else Log.w(TAG, "delete failed: $packageName")
+        if (f.delete() || !f.exists()) {
+            _stamps.update { it - packageName }
+            writeShape(packageName, null)
+        } else {
+            Log.w(TAG, "delete failed: $packageName")
+        }
+    }
+
+    /** [shape] が null なら、形の指定を消す。 */
+    private fun writeShape(packageName: String, shape: CustomIconShape?) {
+        if (!CustomIconRules.isValidPackage(packageName)) return
+        if (shape == null) {
+            shapeFile(packageName).delete()
+            _shapes.update { it - packageName }
+            return
+        }
+        if (packageName !in _stamps.value) return
+        runCatching { shapeFile(packageName).writeText(shape.key) }
+            .onSuccess { _shapes.update { it + (packageName to shape) } }
+            .onFailure { Log.w(TAG, "shape save failed: $packageName", it) }
     }
 
     private fun write(packageName: String, source: () -> ImageDecoder.Source): Boolean {

@@ -30,4 +30,11 @@ class CustomIconRulesTest {
         assertTrue(CustomIconRules.isValidPackage("com.example.app_1"))
         listOf("", "..", "../a", "a/b", "a..b", ".a", "a.").forEach { assertFalse(it, CustomIconRules.isValidPackage(it)) }
     }
+
+    @Test fun effectiveShape_perIconChoiceWins_exceptDots() {
+        assertEquals(IconShape.CIRCLE, CustomIconRules.effectiveShape(IconShape.DEFAULT, CustomIconShape.ROUND))
+        assertEquals(IconShape.DEFAULT, CustomIconRules.effectiveShape(IconShape.CIRCLE, CustomIconShape.SQUARE))
+        assertEquals(IconShape.ROUNDED_SQUARE, CustomIconRules.effectiveShape(IconShape.ROUNDED_SQUARE, null))
+        assertEquals(IconShape.DOTS, CustomIconRules.effectiveShape(IconShape.DOTS, CustomIconShape.ROUND))
+    }
 }
