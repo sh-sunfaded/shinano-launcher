@@ -57,3 +57,5 @@ cd mcp-server
 openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add shinano-muse-token --data-file=-
 ./deploy-gcp.sh <プロジェクトID>
 ```
+
+Muse に役割と方針の書き方を伝える書類は [docs/muse-guide.md](../docs/muse-guide.md)。
