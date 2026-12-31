@@ -21,17 +21,29 @@ import kotlinx.coroutines.delay
 
 /** ペルソナの通知を出す(SPEC-M18 M19・M20)。出したあと、自分の通知一覧で確認する(C3)。 */
 class PersonaNotifier(private val context: Context, private val avatar: PersonaAvatar) {
-    enum class ChannelId(val id: String, val title: String, val importance: Int) {
+    enum class ChannelId(val id: String, val title: String, val importance: Int, val muted: Boolean = false) {
         URGENT("persona_urgent", "重要な通知", NotificationManager.IMPORTANCE_HIGH),
         NORMAL("persona_normal", "通常の通知", NotificationManager.IMPORTANCE_DEFAULT),
         DIGEST("persona_digest", "まとめて通知", NotificationManager.IMPORTANCE_LOW),
-        SILENT("persona_silent", "サイレント通知", NotificationManager.IMPORTANCE_MIN),
+
+        /** おやすみ時間とサイレントモードの間。音と振動だけを切り、並びは普通の通知と同じにする(元の通知は消えているため)。 */
+        SILENT("persona_muted", "サイレント通知", NotificationManager.IMPORTANCE_DEFAULT, muted = true),
     }
 
     private val manager = context.getSystemService(NotificationManager::class.java)
 
     init {
-        manager.createNotificationChannels(ChannelId.entries.map { NotificationChannel(it.id, it.title, it.importance) })
+        manager.createNotificationChannels(
+            ChannelId.entries.map { c ->
+                NotificationChannel(c.id, c.title, c.importance).apply {
+                    if (c.muted) {
+                        setSound(null, null)
+                        enableVibration(false)
+                    }
+                }
+            },
+        )
+        OLD_CHANNEL_IDS.forEach(manager::deleteNotificationChannel)
     }
 
     /** 通知の許可とチャンネルが有効か。切ってあると、投稿しても黙って捨てられる。 */
@@ -120,6 +132,9 @@ class PersonaNotifier(private val context: Context, private val avatar: PersonaA
     companion object {
         /** 併記する原文(ホームのカードで使う)。 */
         const val EXTRA_ORIGINAL = "dev.shinano.launcher.original"
+
+        /** 以前の「サイレント通知」(MIN と LOW)。重要度はアプリから上げられないので、ID を変えて作り直した。 */
+        internal val OLD_CHANNEL_IDS = listOf("persona_silent", "persona_quiet")
         private const val EXTRA_STAMP = "dev.shinano.launcher.stamp"
         private const val DIGEST_ID = 2
         private const val MAX_ACTIONS = 3
