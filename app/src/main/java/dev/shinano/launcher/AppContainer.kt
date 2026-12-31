@@ -10,6 +10,8 @@ import dev.shinano.launcher.data.CustomIconStore
 import dev.shinano.launcher.data.HiddenAppsRepository
 import dev.shinano.launcher.data.MediaMonitor
 import dev.shinano.launcher.data.NotifBridge
+import dev.shinano.launcher.data.NotifEditor
+import dev.shinano.launcher.data.NotifRecordStore
 import dev.shinano.launcher.data.PopupConfigRepository
 import dev.shinano.launcher.data.WidgetHostController
 import dev.shinano.launcher.domain.PopupConfigs
@@ -45,6 +47,8 @@ object AppContainer {
     lateinit var favoritesRepository: FavoritesRepository
         private set
     lateinit var notifBridge: NotifBridge
+        private set
+    lateinit var notifEditor: NotifEditor
         private set
     lateinit var usageRepository: UsageRepository
         private set
@@ -82,6 +86,7 @@ object AppContainer {
         widgetHost = WidgetHostController(context)
         settingsRepository = SettingsRepository(context, appScope)
         notifBridge = NotifBridge(context, appScope)
+        notifEditor = NotifEditor(context.packageName, settingsRepository.settings, settingsRepository, NotifRecordStore(context), appScope)
         backupManager = BackupManager(favoritesRepository, hiddenAppsRepository, popupConfigRepository, settingsRepository, usageRepository, appRepository, customIcons)
         wallpaperTone = WallpaperTone(context, appScope, settingsRepository.settings)
         mediaMonitor = MediaMonitor(context, appScope, settingsRepository.settings, notifBridge.listenerEnabled)

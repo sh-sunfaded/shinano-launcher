@@ -21,6 +21,10 @@ import android.os.Bundle;
  * --es mode group : 子の通知 2 件+グループの要約 1 件(最後の 1 件を消すと要約も消える。M11)
  * --es mode many  : 返信なしの通知 6 件(カードが 500 dp を超えるときのスクロール・4 件以上の表示の確認)
  * --es mode clear : このアプリの通知をすべて取り消す
+ * --es mode stamina / event / sale : ゲームの回復・イベント終了・セール風(M18)
+ * --es mode otp     : 認証コード風(M18。控えに本文が残らないことの確認)
+ * --es mode progress: 進捗バーつきの通知(M18)
+ * --es mode burst   : 同じ通知を続けて 10 回更新する(M18)
  * --es mode media      : 再生中の MediaSession を作る(M14。前へ・再生/一時停止・次へは logcat -s ReplyTest に出る)
  * --es mode mediapause : その MediaSession を一時停止にする
  * --es mode mediaoff   : その MediaSession を解放する
@@ -125,9 +129,37 @@ public class MainActivity extends Activity {
         return false;
     }
 
+    /** M18 用の通知。処理したら true。 */
+    private boolean postM18(NotificationManager nm, String mode) {
+        if ("stamina".equals(mode)) return simple(nm, 41, "Test Game", "スタミナが全回復しました");
+        if ("event".equals(mode)) return simple(nm, 42, "Test Game", "イベント「星の祭り」が本日23:59に終了します");
+        if ("sale".equals(mode)) return simple(nm, 43, "Test Shop", "セール開催中! 最大50%OFF");
+        if ("otp".equals(mode)) return simple(nm, 44, "Test Service", "認証コードは 123456 です");
+        if ("progress".equals(mode)) {
+            nm.notify(45, new Notification.Builder(this, "t").setSmallIcon(android.R.drawable.stat_sys_download)
+                    .setContentTitle("Downloading").setContentText("40%").setProgress(100, 40, false).build());
+            return true;
+        }
+        if ("burst".equals(mode)) {
+            for (int i = 0; i < 10; i++) {
+                simple(nm, 46, "Test Game", "Same body every time");
+                try { Thread.sleep(100); } catch (InterruptedException ignored) { }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private boolean simple(NotificationManager nm, int id, String title, String text) {
+        nm.notify(id, new Notification.Builder(this, "t").setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(title).setContentText(text).setContentIntent(contentFor(id)).setAutoCancel(true).build());
+        return true;
+    }
+
     /** M11 用の通知。処理したら true。 */
     private boolean postM11(NotificationManager nm, String mode) {
         if (postMedia(mode)) return true;
+        if (postM18(nm, mode)) return true;
         if ("clear".equals(mode)) {
             nm.cancelAll();
             return true;
