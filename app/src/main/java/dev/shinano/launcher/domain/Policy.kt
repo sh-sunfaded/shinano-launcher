@@ -119,9 +119,9 @@ data class PolicyChange(val kind: Kind, val title: String, val detail: String) {
     companion object {
         fun between(old: PolicyContent, new: PolicyContent, label: (String) -> String): List<PolicyChange> {
             fun rule(r: PolicyRule) = listOfNotNull(
-                r.lane.label, r.templateId?.let { "template $it" }, r.channel?.let { "channel $it" }, r.titleContains?.let { "title has \"$it\"" },
-                r.textContains?.let { "text has \"$it\"" }, "priority ${r.priority}", r.reason,
-            ).joinToString(" · ")
+                r.lane.label, r.templateId?.let { "文 $it" }, r.channel?.let { "チャンネル $it" }, r.titleContains?.let { "件名に「$it」" },
+                r.textContains?.let { "本文に「$it」" }, "優先度 ${r.priority}".takeIf { _ -> r.priority != 100 }, r.reason,
+            ).joinToString("\n")
             fun <T> diff(a: List<T>, b: List<T>, id: (T) -> String, title: (T) -> String, detail: (T) -> String): List<PolicyChange> {
                 val before = a.associateBy(id)
                 val after = b.associateBy(id)
@@ -134,10 +134,11 @@ data class PolicyChange(val kind: Kind, val title: String, val detail: String) {
                     }
                 } + a.filter { id(it) !in after }.map { PolicyChange(Kind.REMOVED, title(it), detail(it)) }
             }
-            fun persona(p: PolicyPersona) = "${p.name} · ${p.callsUser}" + p.greetings.joinToString("") { "\n${it.time}: ${it.text}" }
-            return diff(old.rules, new.rules, { it.id }, { "Rule: ${label(it.packageName)} (${it.packageName})" }, ::rule) +
-                diff(old.templates, new.templates, { it.id }, { "Template: ${it.id}" }, { it.variants.joinToString("\n") }) +
-                diff(listOfNotNull(old.persona), listOfNotNull(new.persona), { "persona" }, { "Persona" }, ::persona)
+            val times = mapOf("morning" to "朝", "daytime" to "昼", "night" to "夜")
+            fun persona(p: PolicyPersona) = "名前: ${p.name}\n呼び方: ${p.callsUser}" + p.greetings.joinToString("") { "\n${times[it.time] ?: it.time}: ${it.text}" }
+            return diff(old.rules, new.rules, { it.id }, { label(it.packageName) }, ::rule) +
+                diff(old.templates, new.templates, { it.id }, { "言い換えの文: ${it.id}" }, { it.variants.joinToString("\n") }) +
+                diff(listOfNotNull(old.persona), listOfNotNull(new.persona), { "persona" }, { "ペルソナ" }, ::persona)
         }
     }
 }

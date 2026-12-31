@@ -96,7 +96,7 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
                 e.message.orEmpty()
             } catch (e: Exception) {
                 Log.w(TAG, "sync failed: ${e.javaClass.simpleName}")
-                "Couldn't reach the server"
+                "サーバに届きませんでした。通信を確かめてください"
             }
             val now = System.currentTimeMillis()
             prefs.edit { putLong(LAST, now); putString(MESSAGE, message) }
@@ -105,7 +105,7 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
     }
 
     private suspend fun exchange(url: String): String {
-        val key = readKey() ?: throw Failure("Enter the launcher key again")
+        val key = readKey() ?: throw Failure("キーを読めません。接続をやめて、入れ直してください")
         val body = report().toJson().toByteArray()
         request("$url/v1/reports", key) {
             requestMethod = "POST"
@@ -119,8 +119,8 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
             prefs.getString(ETAG, null)?.let { setRequestProperty("If-None-Match", it) }
             when (responseCode) {
                 200 -> receive(inputStream.use { LimitedRead.readAtMost(it, PolicyCheck.MAX_BYTES) }?.decodeToString(), getHeaderField("ETag"))
-                204 -> "Connected. No policy yet"
-                304 -> "Up to date"
+                204 -> "つながりました。Muse の提案はまだありません"
+                304 -> "最新です"
                 else -> throw failure(responseCode)
             }
         }
@@ -133,13 +133,13 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
         val message = when (result) {
             is PolicyResult.Ok -> {
                 configs.update { it.copy(pendingPolicy = result.policy) }
-                "New policy ${result.policy.version} is waiting for your approval"
+                "新しい提案が届きました"
             }
             is PolicyResult.Rejected -> {
                 result.version?.let { v -> configs.update { it.withDeclined(v, result.code) } }
-                "The new policy was rejected (${result.code})"
+                "届いた提案は使えない形でした(${result.code})"
             }
-            PolicyResult.Known -> "Up to date"
+            PolicyResult.Known -> "最新です"
         }
         prefs.edit { putString(ETAG, etag) }
         return message
@@ -147,9 +147,9 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
 
     private fun failure(code: Int) = Failure(
         when (code) {
-            401 -> "The server rejected the key"
-            in 300..399 -> "The server tried to redirect. Check the URL"
-            else -> "The server answered $code"
+            401 -> "キーが違います。ランチャー用のキーか確かめてください"
+            in 300..399 -> "別の場所へ転送されました。URL を確かめてください"
+            else -> "サーバのエラーです($code)"
         },
     )
 

@@ -167,6 +167,8 @@ class EditorActionsTest {
 
     @Test fun serverUrl_isHttpsOnly() {
         assertEquals("https://a.example/x", ServerUrl.normalize(" https://a.example/x/ "))
+        assertEquals("https://a.example", ServerUrl.normalize("https://a.example/mcp"))
+        assertEquals("https://a.example/x", ServerUrl.normalize("https://a.example/x/mcp/"))
         assertEquals("https://a.example:8443", ServerUrl.normalize("https://a.example:8443"))
         listOf("http://a.example", "https://u:p@a.example", "https://a.example?k=1", "a.example", "https://", "").forEach { assertNull(it, ServerUrl.normalize(it)) }
         assertFalse(ServerUrl.isValidKey("abcdefgh\r\nX: 1"))
@@ -247,5 +249,20 @@ class EditorActionsTest {
                 """"apps":[{"package":"com.example.game","total":2,"wrong":0,"reasons":{"CONVERSATION":1,"PROMOTION":1},"candidates":{"DIGEST":1}}]}""",
             text,
         )
+    }
+
+    @Test
+    fun `choosing a lane raises the mode only as far as needed`() {
+        NotifMode.entries.forEach { mode ->
+            assertEquals(mode, mode.raisedFor(Lane.PASS))
+            Lane.entries.filter { it != Lane.PASS }.forEach { lane ->
+                val raised = mode.raisedFor(lane)
+                assertTrue(raised.executes(lane))
+                assertTrue(raised >= mode)
+                if (mode.executes(lane)) assertEquals(mode, raised)
+            }
+        }
+        assertEquals(NotifMode.REWRITE, NotifMode.OFF.raisedFor(Lane.REPLACE))
+        assertEquals(NotifMode.FULL, NotifMode.REWRITE.raisedFor(Lane.DROP_LOG))
     }
 }

@@ -16,6 +16,13 @@ enum class NotifMode {
         Lane.REPLACE -> this == REWRITE || this == FULL
         Lane.DIGEST, Lane.DROP_LOG -> this == FULL
     }
+
+    /** [lane] を実際に行うのに要るモード。今のモードで足りていれば、そのまま。 */
+    fun raisedFor(lane: Lane): NotifMode = when {
+        lane == Lane.PASS || executes(lane) -> this
+        lane == Lane.REPLACE -> REWRITE
+        else -> FULL
+    }
 }
 
 /**

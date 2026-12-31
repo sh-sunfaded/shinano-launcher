@@ -36,12 +36,12 @@ object SafeSwap {
 
 /** API サーバの接続先(SPEC-M18 9.3)。 */
 object ServerUrl {
-    /** `https://host[:port][/path]` の形にそろえる。HTTPS でない・余計なものが付いているときは null。 */
+    /** `https://host[:port][/path]` の形にそろえる(Muse 用の `/mcp` が付いていたら外す)。HTTPS でない・余計なものが付いているときは null。 */
     fun normalize(text: String): String? {
         val uri = runCatching { java.net.URI(text.trim()) }.getOrNull() ?: return null
         val ok = uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrEmpty() &&
             uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null
-        return if (ok) "https://${uri.rawAuthority}${uri.rawPath.orEmpty().trimEnd('/')}" else null
+        return if (ok) "https://${uri.rawAuthority}${uri.rawPath.orEmpty().trimEnd('/').removeSuffix("/mcp")}" else null
     }
 
     /** ヘッダに入れてよいキーか(空白・改行・日本語などが混ざっていないか)。 */

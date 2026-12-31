@@ -3,23 +3,23 @@ package dev.shinano.launcher.settings
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings as SystemSettings
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,9 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,65 +42,91 @@ import dev.shinano.launcher.domain.DigestState
 import dev.shinano.launcher.domain.EditorRule
 import dev.shinano.launcher.domain.HistoryFilter
 import dev.shinano.launcher.domain.Lane
-import dev.shinano.launcher.domain.NotifFormat
 import dev.shinano.launcher.domain.NotifRecord
 import dev.shinano.launcher.domain.Reason
+import dev.shinano.launcher.domain.Settings
+import dev.shinano.launcher.ui.SettingsAppIcon
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
-import java.util.UUID
+import java.time.format.DateTimeFormatter
 
-/** 通知履歴(SPEC-M18 M20): 検索・区分の絞り込み・元アプリを開く。項目の長押しでルールを作る(M21)。 */
+/** 通知履歴(SPEC-M18 M20): 検索・区分の絞り込み・元アプリを開く。押して詳細、長押しでルールを作る(M21)。 */
 @Composable
-internal fun NotifHistoryPage() {
+internal fun NotifHistoryPage(settings: Settings, update: UpdateSettings, initialQuery: String, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val editor = AppContainer.notifEditor
     val changes by editor.changes.collectAsStateWithLifecycle()
     val config by AppContainer.editorConfig.config.collectAsStateWithLifecycle()
     val label = rememberAppLabels()
-    val query = rememberTextFieldState()
+    val changeMode = rememberModeChanger(update)
+    val query = rememberTextFieldState(initialQuery)
     var filter by remember { mutableStateOf(HistoryFilter()) }
-    var records by remember { mutableStateOf<List<NotifRecord>>(emptyList()) }
+    var records by remember { mutableStateOf<List<NotifRecord>?>(null) }
     var selected by remember { mutableStateOf<NotifRecord?>(null) }
     var ruleFor by remember { mutableStateOf<NotifRecord?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     LaunchedEffect(changes) { records = editor.records() }
 
     val text = query.text.toString()
-    val shown = remember(records, filter, text, label) { records.filter { filter.copy(query = text).accepts(it, label(it.packageName)) } }
-    val reasons = remember(config) { config.rules.associate { it.id to it } }
+    val all = records.orEmpty()
+    val days = remember(records, filter, text, label) {
+        val zone = ZoneId.systemDefault()
+        all.filter { filter.copy(query = text).accepts(it, label(it.packageName)) }.groupBy { Instant.ofEpochMilli(it.postedAt).atZone(zone).toLocalDate() }
+    }
 
     Box(Modifier.fillMaxSize()) {
-        PageScaffold("History") {
-            item { InputField("Search", query) }
-            item {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip("All", filter.lane == null && !filter.wrongOnly) { filter = HistoryFilter() }
+        EditorScaffold("履歴", onBack) {
+            item(key = "search") { InputField(null, query, hint = "アプリ名や内容で探す") }
+            item(key = "filter") {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip("すべて", filter.lane == null && !filter.wrongOnly) { filter = HistoryFilter() }
                     Lane.entries.forEach { lane -> Chip(lane.label, filter.lane == lane) { filter = HistoryFilter(lane = lane) } }
-                    Chip("Wrong", filter.wrongOnly) { filter = HistoryFilter(wrongOnly = true) }
+                    Chip("違うと印を付けた", filter.wrongOnly) { filter = HistoryFilter(wrongOnly = true) }
                 }
             }
-            item { Note(if (records.isEmpty()) "Nothing yet. Choose a mode, then wait for notifications." else "${shown.size} of ${records.size}. Touch and hold an item to make a rule.") }
-            items(shown, key = { it.id }) { r -> RecordRow(r, label(r.packageName), onClick = { selected = r }, onLongClick = { if (r.canHaveRule) ruleFor = r else selected = r }) }
-            if (records.isNotEmpty()) item { NavRow("Delete all records", "Digests that are waiting are deleted too", icon = false) { confirmClear = true } }
+            when {
+                records == null -> Unit
+                all.isEmpty() -> item(key = "empty") { Hint("まだ記録がありません。モードを「見るだけ」以上にすると、次の通知から記録されます。") }
+                days.isEmpty() -> item(key = "none") { Hint("当てはまる通知はありません") }
+            }
+            days.forEach { (day, list) ->
+                item(key = "day:$day") { Heading(dayText(day)) }
+                items(list, key = { it.id }) { r -> RecordRow(r, label(r.packageName), onClick = { selected = r }, onLongClick = { if (r.canHaveRule) ruleFor = r else selected = r }) }
+            }
+            if (all.isNotEmpty()) {
+                item(key = "clear") { Box(Modifier.padding(top = 20.dp)) { ActionButton("すべての記録を消す", primary = false, danger = true) { confirmClear = true } } }
+            }
         }
 
         selected?.let { r ->
             RecordSheet(
-                r, label(r.packageName), reasons.values.firstOrNull { rule -> r.reason == Reason.RULE && rule.packageName == r.packageName && rule.lane == r.lane && covers(rule, r) },
+                r, label(r.packageName), config.rules.firstOrNull { rule -> r.reason == Reason.RULE && rule.packageName == r.packageName && rule.lane == r.lane && covers(rule, r) },
                 onRule = { selected = null; ruleFor = r },
                 onClose = { selected = null },
             )
         }
-        ruleFor?.let { r -> RuleSheet(r, label(r.packageName), null) { ruleFor = null } }
+        ruleFor?.let { r -> RuleSheet(r, settings, changeMode, null) { ruleFor = null } }
         if (confirmClear) {
-            EditorSheet("Delete all records?", onClose = { confirmClear = false }) {
-                SheetCard("Delete", "This cannot be undone", null) {
+            EditorSheet("すべての記録を消しますか?", onClose = { confirmClear = false }) {
+                Hint("${all.size} 件の記録と、まだ届けていないまとめ待ちの通知も消えます。元には戻せません。")
+                ActionButton("やめる") { confirmClear = false }
+                ActionButton("消す", primary = false, danger = true) {
                     confirmClear = false
                     scope.launch { editor.clear() }
                 }
-                SheetCard("Cancel", "Keep the records", null) { confirmClear = false }
             }
         }
+    }
+}
+
+private fun dayText(day: LocalDate): String {
+    val today = LocalDate.now()
+    return when (day) {
+        today -> "今日"
+        today.minusDays(1) -> "昨日"
+        else -> "${day.monthValue}月${day.dayOfMonth}日"
     }
 }
 
@@ -113,102 +138,78 @@ internal val NotifRecord.canHaveRule: Boolean get() = reason.storeText || reason
 
 @Composable
 private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
-    val noIndication = remember { MutableInteractionSource() }
-    BasicText(
-        text = text,
-        style = TextStyle(color = if (selected) BG else TEXT, fontSize = 15.sp),
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) ACCENT else CARD)
-            .clickable(interactionSource = noIndication, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-    )
+    Box(
+        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) ACCENT else CARD)
+            .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { Txt(text, color = if (selected) BG else TEXT, size = 15.sp) }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RecordRow(r: NotifRecord, app: String, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val noIndication = remember { MutableInteractionSource() }
-    val time = remember(r.postedAt) { NotifFormat.postedAt(r.postedAt, System.currentTimeMillis(), ZoneId.systemDefault()) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .combinedClickable(interactionSource = noIndication, indication = null, onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+    val time = remember(r.postedAt) { DateTimeFormatter.ofPattern("H:mm").format(Instant.ofEpochMilli(r.postedAt).atZone(ZoneId.systemDefault())) }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CARD).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(14.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(text = app, style = TextStyle(color = TEXT, fontSize = 17.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            BasicText(text = time, style = TextStyle(color = SUB, fontSize = 13.sp))
+        SettingsAppIcon(r.packageName, 36.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Txt(app, Modifier.weight(1f), size = 14.sp, color = SUB, maxLines = 1)
+                Txt(time, color = SUB, size = 13.sp)
+            }
+            Txt(r.content(), size = 15.sp, maxLines = 2)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LaneBadge(r.lane)
+                r.state()?.let { Txt(it, Modifier.weight(1f), color = SUB, size = 13.sp, maxLines = 1) }
+            }
         }
-        BasicText(text = r.content(), style = TextStyle(color = SUB, fontSize = 14.sp, lineHeight = 19.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        BasicText(text = r.verdict(), style = TextStyle(color = ACCENT, fontSize = 13.sp))
     }
 }
 
-private fun NotifRecord.content(): String = listOfNotNull(title, text).joinToString(" — ").ifEmpty { sender ?: "(content not recorded)" }
+internal fun NotifRecord.content(): String = listOfNotNull(title, text).filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { sender?.let { "$it からのメッセージ" } ?: "内容は記録していません" }
 
-private fun NotifRecord.verdict(): String = buildString {
-    append(lane.label).append(" · ").append(reason.label)
-    candidate?.let { append(" · could be: ").append(it.label) }
-    if (lane != Lane.PASS && !applied) append(" · original kept")
-    when (digest) {
-        DigestState.WAITING -> append(" · waiting for digest")
-        DigestState.DELIVERED -> append(" · delivered")
-        DigestState.NONE -> Unit
-    }
-    if (applied && lane == Lane.REPLACE && seen) append(" · seen")
-    if (wrong) append(" · marked wrong")
-}
+/** 区分の札に添える、今の状態。 */
+private fun NotifRecord.state(): String? = listOfNotNull(
+    "元の通知を残しました".takeIf { lane != Lane.PASS && !applied },
+    "まとめ待ち".takeIf { digest == DigestState.WAITING },
+    "お届け済み".takeIf { digest == DigestState.DELIVERED },
+    "確認済み".takeIf { applied && lane == Lane.REPLACE && seen },
+    "違うと印を付けた".takeIf { wrong },
+).joinToString("、").ifEmpty { null }
 
 /** 1 件の詳細と操作。 */
 @Composable
 private fun RecordSheet(r: NotifRecord, app: String, rule: EditorRule?, onRule: () -> Unit, onClose: () -> Unit) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val editor = AppContainer.notifEditor
-    EditorSheet(app, onClose) {
-        BasicText(text = r.content(), style = TextStyle(color = TEXT, fontSize = 15.sp, lineHeight = 21.sp))
-        BasicText(text = r.verdict(), style = TextStyle(color = ACCENT, fontSize = 13.sp))
-        if (rule != null) BasicText(text = "Rule: ${rule.lane.choice.first} · ${rule.scopeText()}", style = TextStyle(color = ACCENT, fontSize = 13.sp), modifier = Modifier.padding(bottom = 8.dp))
-        SheetCard("Open the app", r.packageName, null) { AppContainer.appRepository.launch(r.packageName); onClose() }
-        if (r.canHaveRule) SheetCard("Make a rule", "Decide what happens next time", null, onRule)
-        SheetCard("Wrong decision", "Mark it for review", r.wrong) {
+    var confirmMute by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    confirmMute?.let { (name, run) ->
+        EditorSheet("$name を記録しない", onClose = { confirmMute = null }) {
+            Hint("今ある記録も消え、これからは判定も記録もせず、そのまま届けます。あとで「記録しない相手」から戻せます。")
+            ActionButton("やめる") { confirmMute = null }
+            ActionButton("記録しない", primary = false, danger = true) { onClose(); run() }
+        }
+        return
+    }
+    EditorSheet(app, onClose, icon = { SettingsAppIcon(r.packageName, 36.dp) }) {
+        Panel {
+            Txt(r.content())
+            LaneBadge(r.lane)
+            Txt("理由: ${r.reason.label}" + (rule?.let { "(${it.scopeText() ?: "アプリ全体"})" } ?: ""), color = SUB, size = 14.sp)
+            r.state()?.let { Txt(it, color = SUB, size = 14.sp) }
+            r.candidate?.let { Txt("「${it.label}」にもできそうです", color = it.color, size = 14.sp) }
+        }
+        if (r.canHaveRule) ActionButton("次からの扱いを決める", onClick = onRule) else Hint("大事な通知の可能性があるので、いつもそのまま届けます。設定では変えられません。")
+        ActionButton("$app を開く", primary = false) { AppContainer.appRepository.launch(r.packageName); onClose() }
+        ItemRow("この判定は違う", "印を付けると、Muse への集計に件数だけ入ります", trailing = { Switch(r.wrong) }) {
             scope.launch { editor.setWrong(r.id, !r.wrong) }
             onClose()
         }
-        SheetCard("Original notification settings", "Silence its sound here, so only your persona rings", null) { openChannelSettings(context, r.packageName, r.channel) }
-        SheetCard("Never record this app", "Also deletes its records", null) {
-            onClose()
-            AppContainer.launchInApp { editor.protectApp(r.packageName) }
-        }
         r.sender?.let { sender ->
-            SheetCard("Never record this sender", sender, null) {
-                onClose()
-                AppContainer.launchInApp { editor.protectSender(r.packageName, sender) }
-            }
+            ItemRow("この相手を記録しない", sender, trailing = { Arrow() }) { confirmMute = sender to { AppContainer.launchInApp { editor.protectSender(r.packageName, sender) } } }
         }
-    }
-}
-
-/** ルールを作る(M21): 区分を選び、次に範囲を選ぶ。[initial] があれば範囲の選択から。 */
-@Composable
-internal fun RuleSheet(r: NotifRecord, app: String, initial: Lane?, onClose: () -> Unit) {
-    var lane by remember { mutableStateOf(initial) }
-    val chosen = lane
-    EditorSheet(if (chosen == null) app else "${chosen.choice.first}: which ones?", onClose) {
-        if (chosen == null) {
-            Lane.entries.forEach { l -> SheetCard(l.choice.first, l.choice.second, null) { lane = l } }
-        } else {
-            fun save(rule: EditorRule) {
-                onClose()
-                AppContainer.launchInApp { AppContainer.editorConfig.update { it.withRule(rule) } }
-            }
-            val base = EditorRule(id = remember { UUID.randomUUID().toString() }, packageName = r.packageName, lane = chosen)
-            r.signature?.let { s -> SheetCard("This pattern", s.replace('\n', ' '), null) { save(base.copy(signature = s)) } }
-            r.sender?.let { s -> SheetCard("This sender", s, null) { save(base.copy(sender = s)) } }
-            r.channel?.let { c -> SheetCard("This channel", c, null) { save(base.copy(channel = c)) } }
-            SheetCard("Whole app", app, null) { save(base) }
-        }
+        ItemRow("このアプリを記録しない", app, trailing = { Arrow() }) { confirmMute = app to { AppContainer.launchInApp { editor.protectApp(r.packageName) } } }
     }
 }
 
