@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 以上。allowBackup="false" でも、新しい端末への直接の移行(device-transfer)は行われるので、ここで外す。 -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="captures.db" />
+        <exclude domain="database" path="captures.db-journal" />
+        <exclude domain="database" path="captures.db-wal" />
+        <exclude domain="database" path="captures.db-shm" />
+        <exclude domain="database" path="notif_editor.db" />
+        <exclude domain="database" path="notif_editor.db-journal" />
+        <exclude domain="database" path="notif_editor.db-wal" />
+        <exclude domain="database" path="notif_editor.db-shm" />
+        <exclude domain="sharedpref" path="muse_connection.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" path="captures.db" />
+        <exclude domain="database" path="captures.db-journal" />
+        <exclude domain="database" path="captures.db-wal" />
+        <exclude domain="database" path="captures.db-shm" />
+        <exclude domain="database" path="notif_editor.db" />
+        <exclude domain="database" path="notif_editor.db-journal" />
+        <exclude domain="database" path="notif_editor.db-wal" />
+        <exclude domain="database" path="notif_editor.db-shm" />
+        <exclude domain="sharedpref" path="muse_connection.xml" />
+    </device-transfer>
+</data-extraction-rules>

@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.shinano.launcher.AppContainer
 import dev.shinano.launcher.domain.AppGrouping
+import dev.shinano.launcher.domain.Captures
 import dev.shinano.launcher.domain.CustomIconShape
 import dev.shinano.launcher.domain.EditFavorites
 import dev.shinano.launcher.domain.FavoritesOps
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import dev.shinano.launcher.domain.SheetTarget
 import dev.shinano.launcher.domain.IndexSymbol
+import dev.shinano.launcher.domain.MemoResult
 import dev.shinano.launcher.domain.NavState
 import dev.shinano.launcher.domain.Overlay
 import dev.shinano.launcher.domain.SearchRow
@@ -201,7 +203,10 @@ class HomeViewModel : ViewModel() {
             before.overlay != Overlay.EditFavorites && after.overlay == Overlay.EditFavorites ||
             before.overlay != Overlay.EditPopup && after.overlay == Overlay.EditPopup
         if (opening) usageSnapshot.value = takeUsageSnapshot()
-        if (after.overlay != Overlay.Search) query.value = ""
+        if (after.overlay != Overlay.Search) {
+            query.value = ""
+            _memoResult.value = null
+        }
         nav.value = after
     }
 
@@ -235,7 +240,43 @@ class HomeViewModel : ViewModel() {
     }
 
     fun setQuery(text: String) {
-        if (nav.value.overlay == Overlay.Search) query.value = text
+        if (nav.value.overlay != Overlay.Search) return
+        // 貼り付けた改行は、アプリの検索では空白として扱う(メモには、改行のまま入る)。
+        query.value = text.replace('\n', ' ')
+        if (text.isNotBlank()) _memoResult.value = null
+    }
+
+    // ---- メモ(SPEC-M26) ----
+
+    /**
+     * メモの宛先の名前。出さないとき(オフ・Muse に未接続)は null。
+     * 検索画面を開く前から値を持っておく: 開いたあとで 1 行から複数行の入力欄に変わると、改行が空白のまま表示される。
+     */
+    val memoTo: StateFlow<String?> = combine(settingsRepo.settings, AppContainer.museSync.status, AppContainer.editorConfig.config) { s, status, config ->
+        config.persona.name.takeIf { s.museMemo && status.url != null }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _memoResult = MutableStateFlow<MemoResult?>(null)
+    val memoResult: StateFlow<MemoResult?> = _memoResult
+
+    private var savingMemo = false
+
+    /** 端末に保存してから、送る。[onSaved] は、保存できたときだけ呼ぶ(入力欄を空にする)。 */
+    fun saveMemo(text: String, onSaved: () -> Unit) {
+        if (savingMemo) return
+        val memo = Captures.create(text, System.currentTimeMillis())
+        if (memo == null) {
+            if (text.isNotBlank()) _memoResult.value = MemoResult.TooLong
+            return
+        }
+        savingMemo = true
+        viewModelScope.launch {
+            // 画面を閉じても、保存と送信は最後まで行う。
+            val result = AppContainer.saveMemo(memo)
+            savingMemo = false
+            if (result == MemoResult.Saved) onSaved()
+            _memoResult.value = result
+        }
     }
 
     // ---- ポップアップカード(PU1・PU2)・行のスワイプ(GS1・GS2) ----

@@ -180,7 +180,8 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
         val extras = n.extras
         val title = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.takeIf { it.isNotBlank() }
             ?: extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
-        val text = NotifRules.pickText(
+        val lines = extras.getString(PersonaNotifier.EXTRA_LINES)?.takeIf { isMirror(this) }
+        val text = lines ?: NotifRules.pickText(
             bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
             text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
             latestMessage = latestMessage(n),

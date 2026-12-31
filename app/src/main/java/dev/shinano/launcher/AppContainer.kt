@@ -1,9 +1,11 @@
 package dev.shinano.launcher
 
 import android.app.Application
+import android.database.sqlite.SQLiteException
 import android.util.Log
 import dev.shinano.launcher.data.AppIconCache
 import dev.shinano.launcher.data.AppRepository
+import dev.shinano.launcher.data.CaptureStore
 import dev.shinano.launcher.data.DigestAlarm
 import dev.shinano.launcher.data.EditorConfigRepository
 import dev.shinano.launcher.data.FavoritesRepository
@@ -19,6 +21,8 @@ import dev.shinano.launcher.data.NotifEditor
 import dev.shinano.launcher.data.NotifRecordStore
 import dev.shinano.launcher.data.PopupConfigRepository
 import dev.shinano.launcher.data.WidgetHostController
+import dev.shinano.launcher.domain.Capture
+import dev.shinano.launcher.domain.MemoResult
 import dev.shinano.launcher.domain.PopupConfigs
 import dev.shinano.launcher.data.SettingsRepository
 import dev.shinano.launcher.data.ShortcutRepository
@@ -27,6 +31,7 @@ import dev.shinano.launcher.data.WallpaperTone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -58,6 +63,8 @@ object AppContainer {
     lateinit var editorConfig: EditorConfigRepository
         private set
     lateinit var personaAvatar: PersonaAvatar
+        private set
+    lateinit var memos: CaptureStore
         private set
     lateinit var museSync: MuseSync
         private set
@@ -104,7 +111,9 @@ object AppContainer {
             labelOf = { pkg -> appRepository.apps.value.firstOrNull { it.packageName == pkg }?.label ?: pkg },
             appScope,
         )
-        museSync = MuseSync(context, editorConfig, notifEditor::report, appScope)
+        memos = CaptureStore(context)
+        appScope.launch(Dispatchers.IO) { runCatching { memos.refresh() }.onFailure { Log.w(TAG, "could not count memos: ${it.javaClass.simpleName}") } }
+        museSync = MuseSync(context, editorConfig, notifEditor::report, memos, { settingsRepository.read().museMemo }, appScope)
         backupManager = BackupManager(favoritesRepository, hiddenAppsRepository, popupConfigRepository, settingsRepository, usageRepository, appRepository, customIcons, editorConfig)
         wallpaperTone = WallpaperTone(context, appScope, settingsRepository.settings)
         mediaMonitor = MediaMonitor(context, appScope, settingsRepository.settings, notifBridge.listenerEnabled)
@@ -114,6 +123,18 @@ object AppContainer {
         initialized = true
         Log.i(TAG, "initialized")
     }
+
+    /** 端末に保存し、できたら続けて送る(送信は待たない)。呼び出し側の画面が閉じても、最後まで行う。 */
+    suspend fun saveMemo(memo: Capture): MemoResult = appScope.async(Dispatchers.IO) {
+        val result = try {
+            if (memos.add(memo)) MemoResult.Saved else MemoResult.Full
+        } catch (e: SQLiteException) {
+            Log.w(TAG, "could not save the memo: ${e.javaClass.simpleName}")
+            MemoResult.Failed
+        }
+        if (result == MemoResult.Saved) appScope.launch { museSync.sendMemos() }
+        result
+    }.await()
 
     /** 画面を閉じても最後まで終わらせたい保存・通信。 */
     fun launchInApp(block: suspend () -> Unit) { appScope.launch { block() } }

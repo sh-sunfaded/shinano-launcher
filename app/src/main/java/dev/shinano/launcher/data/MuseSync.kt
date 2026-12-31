@@ -7,6 +7,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
 import androidx.core.content.edit
+import dev.shinano.launcher.domain.Captures
 import dev.shinano.launcher.domain.EditorReport
 import dev.shinano.launcher.domain.LimitedRead
 import dev.shinano.launcher.domain.PolicyCheck
@@ -31,12 +32,23 @@ import javax.net.ssl.HttpsURLConnection
 
 /**
  * API サーバとのやりとり(SPEC-M18 第9節)。本人が URL とキーを入れるまで、一切通信しない。
- * 送るのは集計だけ([EditorReport])。受け取った方針は検証して「承認待ち」に置くだけで、適用はしない。
+ * 送るのは集計([EditorReport])と、本人が「メモ」をオンにして保存したメモ(SPEC-M26)だけ。受け取った方針は検証して「承認待ち」に置くだけで、適用はしない。
  * キーは Android Keystore の鍵で暗号化して置き、ログ・画面・バックアップに出さない。
  */
-class MuseSync(context: Context, private val configs: EditorConfigRepository, private val report: suspend () -> EditorReport, private val scope: CoroutineScope) {
-    /** @property url 未設定なら null */
-    data class Status(val url: String? = null, val lastAt: Long = 0, val message: String? = null, val busy: Boolean = false)
+class MuseSync(
+    context: Context,
+    private val configs: EditorConfigRepository,
+    private val report: suspend () -> EditorReport,
+    private val memos: CaptureStore,
+    private val memosEnabled: suspend () -> Boolean,
+    private val scope: CoroutineScope,
+) {
+    /**
+     * @property url 未設定なら null
+     * @property lastAt 最後に成功した時刻
+     * @property memoError 最後にメモを送れなかった理由。送れたら null
+     */
+    data class Status(val url: String? = null, val lastAt: Long = 0, val message: String? = null, val busy: Boolean = false, val memoError: String? = null)
 
     private class Failure(message: String) : Exception(message)
 
@@ -78,41 +90,83 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
         }
     }
 
-    /** ホームに戻ったとき。前回から 1 時間たっていれば、やりとりする。 */
+    /** ホームに戻ったとき。前回の成功から 1 時間たっていれば、やりとりする。たっていなくても、未送信のメモがあれば送る。 */
     fun onHome() {
         val s = _status.value
-        if (s.url != null && System.currentTimeMillis() - s.lastAt !in 0 until INTERVAL_MS) scope.launch { sync() }
+        if (s.url == null || s.busy) return
+        scope.launch { if (System.currentTimeMillis() - s.lastAt !in 0 until INTERVAL_MS) sync() else sendMemos() }
     }
 
     suspend fun sync() = withContext(Dispatchers.IO) {
         mutex.withLock {
             val url = _status.value.url ?: return@withLock
             _status.value = _status.value.copy(busy = true)
-            val message = try {
-                exchange(url)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Failure) {
-                e.message.orEmpty()
-            } catch (e: Exception) {
-                Log.w(TAG, "sync failed: ${e.javaClass.simpleName}")
-                "サーバに接続できませんでした"
+            // メモを送れなくても、集計と方針のやりとりは続ける。
+            val memoError = attempt { exchangeMemos(url) }
+            var message = ""
+            val error = attempt { message = exchange(url) }
+            // 失敗したときは時刻を進めない: 次にホームへ戻ったときに、もう一度試す。
+            val lastAt = if (error == null) System.currentTimeMillis() else _status.value.lastAt
+            prefs.edit { putLong(LAST, lastAt); putString(MESSAGE, error ?: message) }
+            _status.value = Status(url, lastAt, error ?: message, memoError = memoError)
+        }
+    }
+
+    /** 未送信のメモだけを送る(保存した直後と、手動の再送)。[sync] とは同時に動かない。 */
+    suspend fun sendMemos() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val url = _status.value.url ?: return@withLock
+            val memoError = attempt { exchangeMemos(url) }
+            _status.value = _status.value.copy(memoError = memoError)
+        }
+    }
+
+    /** 未送信のメモを、送らずにすべて消す。送信中なら、終わるのを待つ。 */
+    suspend fun discardMemos() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val error = attempt { memos.clear() }
+            _status.value = _status.value.copy(memoError = error?.let { "削除できませんでした" })
+        }
+    }
+
+    /** @return 失敗の理由。成功したら null */
+    private suspend fun attempt(block: suspend () -> Unit): String? = try {
+        block()
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Failure) {
+        e.message.orEmpty()
+    } catch (e: Exception) {
+        Log.w(TAG, "request failed: ${e.javaClass.simpleName}")
+        "サーバに接続できませんでした"
+    }
+
+    /** サーバが受け取ったと答えた分だけを、端末から消す。 */
+    private suspend fun exchangeMemos(url: String) {
+        if (!memosEnabled()) return
+        val waiting = memos.all()
+        if (waiting.isEmpty()) return
+        val key = readKeyOrFail()
+        for (batch in Captures.batches(waiting)) {
+            val accepted = request("$url/v1/captures", key) {
+                post(Captures.encode(batch))
+                when (responseCode) {
+                    200 -> inputStream.use { LimitedRead.readAtMost(it, MAX_RESPONSE) }?.decodeToString()?.let { Captures.accepted(it, batch) }
+                    404 -> throw Failure("サーバがメモに対応していません。サーバを更新してください")
+                    else -> throw failure(responseCode)
+                }
             }
-            val now = System.currentTimeMillis()
-            prefs.edit { putLong(LAST, now); putString(MESSAGE, message) }
-            _status.value = Status(url, now, message)
+            memos.delete(accepted.orEmpty())
+            if (accepted?.size != batch.size) throw Failure("サーバが受け取れなかったメモがあります")
         }
     }
 
     private suspend fun exchange(url: String): String {
-        val key = readKey() ?: throw Failure("キーを読み込めません。接続を解除して、もう一度入力してください")
+        val key = readKeyOrFail()
         val body = report().toJson().toByteArray()
         request("$url/v1/reports", key) {
-            requestMethod = "POST"
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json")
-            setFixedLengthStreamingMode(body.size)
-            outputStream.use { it.write(body) }
+            post(body)
             if (responseCode != 204) throw failure(responseCode)
         }
         return request("$url/v1/policy", key) {
@@ -153,6 +207,14 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
         },
     )
 
+    private fun HttpsURLConnection.post(body: ByteArray) {
+        requestMethod = "POST"
+        doOutput = true
+        setRequestProperty("Content-Type", "application/json")
+        setFixedLengthStreamingMode(body.size)
+        outputStream.use { it.write(body) }
+    }
+
     private inline fun <T> request(url: String, key: String, block: HttpsURLConnection.() -> T): T {
         val connection = URL(url).openConnection() as HttpsURLConnection
         try {
@@ -167,6 +229,8 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
             connection.disconnect()
         }
     }
+
+    private fun readKeyOrFail(): String = readKey() ?: throw Failure("キーを読み込めません。接続を解除して、もう一度入力してください")
 
     private fun readKey(): String? = runCatching {
         val sealed = Base64.decode(prefs.getString(KEY, null)!!, Base64.NO_WRAP)
@@ -196,6 +260,7 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
         const val ALIAS = "muse_connection"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val TIMEOUT_MS = 15_000
+        const val MAX_RESPONSE = 64 * 1024
         const val INTERVAL_MS = 60L * 60 * 1000
         const val URL_KEY = "url"
         const val KEY = "key"

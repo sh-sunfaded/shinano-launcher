@@ -350,8 +350,13 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
 
         // 独立した検索画面(SR1)。
         if (searchOpen || searchMounted) {
+            val memoTo by viewModel.memoTo.collectAsStateWithLifecycle()
+            val memoResult by viewModel.memoResult.collectAsStateWithLifecycle()
             SearchScreen(
                 state = state,
+                memoTo = memoTo,
+                memoResult = memoResult,
+                onMemo = viewModel::saveMemo,
                 progress = { searchProgress.value },
                 onQueryChange = viewModel::setQuery,
                 onLaunch = viewModel::launchFromSearch,

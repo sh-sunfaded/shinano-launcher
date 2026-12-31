@@ -200,7 +200,13 @@ internal fun NotificationPreview(rendered: Rendered, persona: PersonaSettings, a
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Txt("${persona.name} · $app", weight = FontWeight.Bold, maxLines = 1)
-                Txt(rendered.text)
+                val m = rendered.message
+                if (m == null) Txt(rendered.text)
+                else {
+                    if (m.line.isNotEmpty()) Txt(m.line)
+                    if (m.title.isNotEmpty()) Txt(m.title, weight = FontWeight.Bold)
+                    if (m.body.isNotEmpty()) Txt(m.body)
+                }
                 rendered.original?.let { Txt("元の通知: $it", color = colors.sub, maxLines = 3) }
             }
         }

@@ -6,10 +6,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import dev.shinano.launcher.MainActivity
 import dev.shinano.launcher.R
 import dev.shinano.launcher.domain.Mirrors
@@ -23,7 +28,9 @@ import kotlinx.coroutines.delay
 class PersonaNotifier(private val context: Context, private val avatar: PersonaAvatar) {
     enum class ChannelId(val id: String, val title: String, val importance: Int, val muted: Boolean = false) {
         URGENT("persona_urgent", "重要な通知", NotificationManager.IMPORTANCE_HIGH),
-        NORMAL("persona_normal", "通常の通知", NotificationManager.IMPORTANCE_DEFAULT),
+
+        /** ポップアップは HIGH でしか出ない。元の通知はすぐ消えるので、代わりにこちらが出す。 */
+        NORMAL("persona_popup", "通常の通知", NotificationManager.IMPORTANCE_HIGH),
         DIGEST("persona_digest", "まとめて通知", NotificationManager.IMPORTANCE_LOW),
 
         /** おやすみ時間とサイレントモードの間。音と振動だけを切り、並びは普通の通知と同じにする(元の通知は消えているため)。 */
@@ -55,13 +62,16 @@ class PersonaNotifier(private val context: Context, private val avatar: PersonaA
         manager.currentInterruptionFilter.let { it != NotificationManager.INTERRUPTION_FILTER_ALL && it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN }
 
     /** 鏡像を出し、出たことを確認できたら true。 */
-    suspend fun postMirror(sbn: StatusBarNotification, label: String, rendered: Rendered, persona: PersonaSettings, channel: ChannelId): Boolean {
+    suspend fun postMirror(
+        sbn: StatusBarNotification, label: String, rendered: Rendered, persona: PersonaSettings, channel: ChannelId, unchanged: Boolean,
+    ): Boolean {
         val source = sbn.notification
         val b = mirror(rendered, label, persona, channel)
             .setWhen(if (source.`when` > 0) source.`when` else sbn.postTime)
             .setContentIntent(source.contentIntent)
             .setVisibility(source.visibility)
             .setTimeoutAfter(source.timeoutAfter)
+            .setOnlyAlertOnce(Mirrors.updatesQuietly(unchanged, source.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0))
         source.actions.orEmpty().filter { it.actionIntent != null && !it.title.isNullOrBlank() }.take(MAX_ACTIONS).forEach { b.addAction(copy(it)) }
         return post(sbn.key, Mirrors.ID, b)
     }
@@ -102,11 +112,28 @@ class PersonaNotifier(private val context: Context, private val avatar: PersonaA
 
     private fun mirror(rendered: Rendered, label: String, persona: PersonaSettings, channel: ChannelId): Notification.Builder =
         base(persona, channel)
-            .setContentText(rendered.text)
-            .setStyle(Notification.BigTextStyle().bigText(rendered.expanded))
+            .setContentText(rendered.summary)
+            .setStyle(Notification.BigTextStyle().bigText(expanded(rendered)))
             .setSubText(label)
-            .setOnlyAlertOnce(true)
-            .addExtras(Bundle().apply { putString(EXTRA_ORIGINAL, rendered.original) })
+            .addExtras(Bundle().apply { putString(EXTRA_LINES, rendered.lines); putString(EXTRA_ORIGINAL, rendered.original) })
+
+    /** 展開したときの本文(要望書 9.2)。件名は太字、併記する原文は少し小さくする。 */
+    private fun expanded(rendered: Rendered): CharSequence {
+        val m = rendered.message ?: return SpannableStringBuilder(rendered.text).apply {
+            rendered.original?.let { append("\n").append("元の通知: $it", RelativeSizeSpan(0.9f), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        }
+        return SpannableStringBuilder().apply {
+            if (m.line.isNotEmpty()) append(m.line)
+            if (m.title.isNotEmpty()) {
+                if (isNotEmpty()) append("\n")
+                append(m.title, StyleSpan(Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            if (m.body.isNotEmpty()) {
+                if (isNotEmpty()) append("\n")
+                append(m.body)
+            }
+        }
+    }
 
     /** アイコンは元アプリの資源を指すことがあるので持ち込まない(返信の入力はそのまま持つ)。 */
     private fun copy(a: Notification.Action): Notification.Action =
@@ -130,11 +157,14 @@ class PersonaNotifier(private val context: Context, private val avatar: PersonaA
     }
 
     companion object {
+        /** ホームの行とカードに出す文。 */
+        const val EXTRA_LINES = "dev.shinano.launcher.lines"
+
         /** 併記する原文(ホームのカードで使う)。 */
         const val EXTRA_ORIGINAL = "dev.shinano.launcher.original"
 
-        /** 以前の「サイレント通知」(MIN と LOW)。重要度はアプリから上げられないので、ID を変えて作り直した。 */
-        internal val OLD_CHANNEL_IDS = listOf("persona_silent", "persona_quiet")
+        /** 以前の「サイレント通知」(MIN と LOW)と「通常の通知」(DEFAULT)。重要度はアプリから上げられないので、ID を変えて作り直した。 */
+        internal val OLD_CHANNEL_IDS = listOf("persona_silent", "persona_quiet", "persona_normal")
         private const val EXTRA_STAMP = "dev.shinano.launcher.stamp"
         private const val DIGEST_ID = 2
         private const val MAX_ACTIONS = 3

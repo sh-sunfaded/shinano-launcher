@@ -37,6 +37,7 @@ enum class NotifMode {
  * @property showBattery `Show Battery Percentage`。日付の右隣に残量を出す(HM3)
  * @property allowRotation `Allow Home Screen Rotation`。OFF のときは縦固定
  * @property allowHaptics `Allow Haptic Feedback`。OFF のときは、Shinano 自身の振動を出さない
+ * @property museMemo 検索画面からメモを保存して Muse に送る(SPEC-M26)。Muse 連携に接続しているときだけ働く
  * @property notifMode 通知の編集長のモード(SPEC-M18)
  * @property notifProtectedApps 編集長が記録しないアプリ
  * @property notifProtectedSenders 編集長が記録しない会話の相手(「package\n送信者」)
@@ -54,6 +55,7 @@ data class Settings(
     val allowRotation: Boolean = false,
     val allowHaptics: Boolean = true,
     val textTone: TextToneSetting = TextToneSetting.Auto,
+    val museMemo: Boolean = false,
     val notifMode: NotifMode = NotifMode.OFF,
     val notifProtectedApps: Set<String> = emptySet(),
     val notifProtectedSenders: Set<String> = emptySet(),

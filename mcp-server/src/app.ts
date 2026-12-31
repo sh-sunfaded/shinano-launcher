@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createMcpServer } from "./mcp.ts";
-import { describeReportIssues, reportSchema } from "./schema.ts";
+import { capturesSchema, describeInputIssues, reportSchema } from "./schema.ts";
 import type { Store } from "./store.ts";
 
 export interface Tokens {
@@ -77,9 +77,15 @@ export function createApp(store: Store, tokens: Tokens): Server {
     }
     if (route === "POST /v1/reports") {
       const report = reportSchema.safeParse(await readJson(req));
-      if (!report.success) return send(res, 422, { error: "invalid report", issues: describeReportIssues(report.error) });
+      if (!report.success) return send(res, 422, { error: "invalid report", issues: describeInputIssues(report.error) });
       await store.addReport(report.data);
       return send(res, 204);
+    }
+    if (route === "POST /v1/captures") {
+      // ランチャー用のキーでできるのは、メモを入れることだけ。読むのは Muse だけ。
+      const body = capturesSchema.safeParse(await readJson(req));
+      if (!body.success) return send(res, 422, { error: "invalid captures", issues: describeInputIssues(body.error) });
+      return send(res, 200, { accepted: await store.addCaptures(body.data.captures) });
     }
     throw new HttpError(404, "not found");
   }

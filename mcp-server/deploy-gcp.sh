@@ -19,7 +19,7 @@ BUILD_SA="$NUMBER-compute@developer.gserviceaccount.com"
 cat <<MSG
 プロジェクト $PROJECT($REGION)に、次を作る(すでにあるものは作り直さない):
   - Cloud Run サービス $SERVICE: インターネットに公開。中身はキーがないと読めない
-  - 非公開のバケット gs://$BUCKET: 方針と集計の保存先
+  - 非公開のバケット gs://$BUCKET: 方針・集計・メモの保存先。消したメモが残らないよう、「削除(復元可能)」はオフにする
   - Secret Manager の shinano-launcher-token / shinano-muse-token: キー(自動で作る)
   - サービスアカウント $SA: 上のバケットとキーだけを使える
   - 必要な API の有効化と、$BUILD_SA への Cloud Run のビルド権限(roles/run.builder)
@@ -35,6 +35,8 @@ gc iam service-accounts describe "$SA" >/dev/null 2>&1 ||
 
 gc storage buckets describe "gs://$BUCKET" >/dev/null 2>&1 ||
   gc storage buckets create "gs://$BUCKET" --location="$REGION" --uniform-bucket-level-access --public-access-prevention
+# 復元用の写しが残ると、期限で消したメモの本文が、さらに 7 日残る。
+gc storage buckets update "gs://$BUCKET" --clear-soft-delete
 
 # 作りたてのサービスアカウントは、権限を付けられるまで少しかかることがある。
 retry() {
@@ -63,7 +65,7 @@ gc run deploy "$SERVICE" --source=. --region="$REGION" \
   --min-instances=0 --max-instances=1 --memory=512Mi --cpu=1 \
   --execution-environment=gen2 \
   --clear-volumes --clear-volume-mounts \
-  --add-volume="name=data,type=cloud-storage,bucket=$BUCKET,mount-options=uid=1000;gid=1000" \
+  --add-volume="name=data,type=cloud-storage,bucket=$BUCKET,mount-options=uid=1000;gid=1000;file-mode=600;dir-mode=700" \
   --add-volume-mount="volume=data,mount-path=/data" \
   --set-secrets="LAUNCHER_TOKEN=shinano-launcher-token:latest,MUSE_TOKEN=shinano-muse-token:latest"
 

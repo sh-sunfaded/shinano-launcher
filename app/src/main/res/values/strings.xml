@@ -6,6 +6,14 @@
     <string name="search_tap_to_open">検索キーで開く</string>
     <string name="search_last_result">前回の検索結果</string>
     <string name="search_frequent">よく検索するアプリ</string>
+    <!-- 検索画面のメモ(SPEC-M26)。 -->
+    <string name="memo_save">%1$sにメモ</string>
+    <string name="memo_save_hint">入力した文を保存して送信</string>
+    <string name="memo_saved">メモを保存しました</string>
+    <string name="memo_too_long">メモは 2,000 文字まで保存できます</string>
+    <string name="memo_full">未送信のメモが上限に達しました</string>
+    <string name="memo_full_hint">「Muse 連携」で送信または削除してください</string>
+    <string name="memo_failed">メモを保存できませんでした</string>
     <string name="notif_listener_label">Shinano Launcher</string>
     <string name="notif_enable_band">通知へのアクセスを許可</string>
     <string name="settings_label">ホームの設定</string>

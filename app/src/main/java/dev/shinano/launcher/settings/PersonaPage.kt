@@ -96,7 +96,7 @@ private fun PersonaForm(onBack: () -> Unit) {
                     InputItem("名前", name)
                     InputItem("あなたの呼び方", callsUser, hint = "例: プロデューサー")
                     InputItem("冒頭のメッセージ", line)
-                    SwitchItem("元の通知を表示", "通知を展開したときに表示", persona.showOriginal) { on -> saveEditor { it.copy(persona = it.persona.copy(showOriginal = on)) } }
+                    SwitchItem("元の通知を表示", "内容を言い換えたときに、元の文も表示", persona.showOriginal) { on -> saveEditor { it.copy(persona = it.persona.copy(showOriginal = on)) } }
                 }
             }
             item(key = "words-note") { Note(error ?: "変更は自動的に保存されます。{app} はアプリ名に置き換わります。", if (error == null) colors.sub else colors.danger) }

@@ -94,7 +94,27 @@ class EditorActionsTest {
         val r = PersonaText.render("スタミナ", "120 回復", "Game", persona, listOf("{app}よ。{text}ですって。"), 0)
         assertEquals("Gameよ。120 回復ですって。", r.text)
         assertEquals("スタミナ / 120 回復", r.original)
-        assertTrue(r.expanded.endsWith("元の通知: スタミナ / 120 回復"))
+        assertEquals(r.text, r.summary)
+        assertNull(r.message)
+    }
+
+    /** 件名と本文をそのまま並べる文は、一言と中身に分ける。同じ内容を「元の通知」で繰り返さない。 */
+    @Test fun lineFollowedByTheContent_isSplit_withoutRepeatingTheOriginal() {
+        listOf("{app}よ。{title} {text}", "{app}よ。「{text}」", "{app}よ。\n{title}: {text}").forEach {
+            val r = PersonaText.render("部屋 #一般", "ya", "Chat", persona, listOf(it), 0)
+            assertEquals(it, Rendered.Message("Chatよ。", "部屋 #一般", "ya"), r.message)
+            assertNull(r.original)
+            assertEquals("Chatよ。\n部屋 #一般\nya", r.lines)
+            assertEquals("部屋 #一般: ya", r.summary)
+        }
+        listOf("{app}よ。{text}ですって。", "{title}よ。{text}").forEach {
+            assertNull(it, PersonaText.render("部屋", "ya", "Chat", persona, listOf(it), 0).message)
+        }
+        // 文がないとき・本文がないとき・件名と本文が同じとき。
+        assertEquals("Chatからよ。\n部屋\nya", PersonaText.render("部屋", "ya", "Chat", persona, emptyList(), 0).lines)
+        assertEquals("Chatからよ。\n部屋", PersonaText.render("部屋", null, "Chat", persona, emptyList(), 0).lines)
+        assertEquals("Chatからよ。\nya", PersonaText.render("ya", "ya", "Chat", persona, emptyList(), 0).lines)
+        assertEquals("Chatからよ。", PersonaText.render(null, null, "Chat", persona, emptyList(), 0).summary)
     }
 
     @Test fun template_thatLosesOrInventsFacts_fallsBackToTheOriginalText() {
@@ -125,7 +145,21 @@ class EditorActionsTest {
 
     @Test fun sleep_crossesMidnight() {
         assertEquals(listOf(true, true, false, false), listOf(20 * 60, 3 * 60 + 59, 4 * 60, 12 * 60).map { DigestSchedule.inSleep(it, 20 * 60, 4 * 60) })
-        assertFalse(DigestSchedule.isSleeping(21 * 60, EditorConfig(sleepOn = false)))
+        assertFalse(DigestSchedule.isSleeping(21 * 60, EditorConfig()))
+        assertTrue(DigestSchedule.isSleeping(21 * 60, EditorConfig(sleepOn = true)))
+    }
+
+    /** 初期値がオンだった頃の保存値は、時刻を変えていなければオフにする。 */
+    @Test fun sleep_oldDefaultIsTurnedOff_butChosenTimesStay() {
+        fun old(on: Boolean, start: Int, end: Int) = """{"sleepOn":$on,"sleepStart":$start,"sleepEnd":$end}"""
+        assertFalse(EditorConfigCodec.decode(old(true, 1200, 240)).sleepOn)
+        assertTrue(EditorConfigCodec.decode(old(true, 1320, 420)).sleepOn)
+        assertFalse(EditorConfigCodec.decode(old(false, 1320, 420)).sleepOn)
+        val backup = BackupCodec.decode("""{"app":"shinano-launcher","version":1,"editor":${old(true, 1200, 240)}}""") as BackupDecoded.Ok
+        assertFalse(backup.doc.editor!!.sleepOn)
+        // 更新したあとに自分でオンにしたものは、初期値の時刻のままでも残る。
+        val chosen = EditorConfigCodec.decode(old(true, 1200, 240)).copy(sleepOn = true)
+        assertEquals(chosen, EditorConfigCodec.decode(EditorConfigCodec.encode(chosen)))
     }
 
     @Test fun digestSlots_nextAndLast() {

@@ -9,6 +9,14 @@ object Mirrors {
     /** 鏡像なら、元のアプリの package。鏡像でなければ null。 */
     fun originPackage(packageName: String, id: Int, tag: String?, ownPackage: String): String? =
         if (packageName != ownPackage || id != ID || tag == null) null else tag.split('|').getOrNull(1)?.takeIf { it.isNotEmpty() }
+
+    /**
+     * 前の鏡像が残っているとき、音とポップアップを出さずに中身だけ差し替えるか。
+     * 同じ枠で新着を送るアプリ(チャットなど)では、中身が変わるたびに知らせる。
+     * @param unchanged 前と同じ中身の再投稿
+     * @param sourceAlertsOnce 元のアプリが「更新では知らせない」と指定している
+     */
+    fun updatesQuietly(unchanged: Boolean, sourceAlertsOnce: Boolean): Boolean = unchanged || sourceAlertsOnce
 }
 
 /** 「出たことを確認してから、元を消す」(SPEC-M18 第1節の 1)。どこで失敗しても、少なくとも一方の通知が残る。 */

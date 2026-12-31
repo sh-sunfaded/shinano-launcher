@@ -105,9 +105,29 @@ export const reportSchema = z.strictObject({
 export type Report = z.infer<typeof reportSchema>;
 export type StoredReport = Report & { received_at: string };
 
-/** 集計の誤り: 送られた文字列を一切返さない(項目名のところに通知の文が入っていても漏らさない)。 */
-export function describeReportIssues(error: z.ZodError): string[] {
-  const known = new Set<PropertyKey>([...Object.keys(reportSchema.shape), "package", "total", "wrong", "reasons", "candidates", "version", "code"]);
+/** メモ(docs/SPEC-M26.md)。時刻は、端末と同じ epoch millis。長さは、端末と同じ UTF-16 の数。 */
+export const captureSchema = z.strictObject({
+  id: z.uuid().toLowerCase(),
+  text: z.string().min(1).max(2000).refine((s) => s.trim() !== "", "blank"),
+  created_at: z.int().min(0).max(8.64e15),
+});
+
+export const capturesSchema = z.strictObject({ captures: z.array(captureSchema).min(1).max(30) });
+
+export type Capture = z.infer<typeof captureSchema>;
+
+/** 仕分けた先。 */
+export const disposition = z.enum(["task", "linear", "memory_draft", "note", "discard"]);
+export type Disposition = z.infer<typeof disposition>;
+
+export type StoredCapture = Capture & { received_at: number; acked_at?: number; disposition?: Disposition };
+
+/** 端末から届いたものの誤り: 送られた文字列を一切返さない(項目名のところに本文が入っていても漏らさない)。 */
+export function describeInputIssues(error: z.ZodError): string[] {
+  const known = new Set<PropertyKey>([
+    ...Object.keys(reportSchema.shape), "package", "total", "wrong", "reasons", "candidates", "version", "code",
+    "captures", ...Object.keys(captureSchema.shape),
+  ]);
   return error.issues.slice(0, 20).map((i) => `${i.path.map((k) => (typeof k === "number" || known.has(k) ? String(k) : "?")).join(".") || "(root)"}: ${i.code}`);
 }
 
