@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 通知の編集長の下のページ。 */
-internal enum class EditorPage { Rules, History, Persona, Muse }
+internal enum class EditorPage { Main, Apps, History, Persona, Times, Muted, Muse }
 
 private enum class Page(val title: String) {
     Top("Shinano settings"),
@@ -76,11 +76,13 @@ private enum class Page(val title: String) {
     Look("Look"),
     Advanced("Advanced"),
     HideApps("Hide Apps"),
-    NotifEditor("Notification Editor"),
-    NotifRules("Rules"),
-    NotifHistory("History"),
-    NotifPersona("Persona"),
-    NotifMuse("Muse connection"),
+    NotifEditor("通知の編集長"),
+    NotifApps("アプリを追加"),
+    NotifHistory("履歴"),
+    NotifPersona("ペルソナ"),
+    NotifTimes("時刻"),
+    NotifMuted("記録しない相手"),
+    NotifMuse("Muse"),
     ;
 
     val parent: Page?
@@ -88,7 +90,7 @@ private enum class Page(val title: String) {
             Top -> null
             Productivity, Look, Advanced -> Top
             HideApps, NotifEditor -> Productivity
-            NotifRules, NotifHistory, NotifPersona, NotifMuse -> NotifEditor
+            NotifApps, NotifHistory, NotifPersona, NotifTimes, NotifMuted, NotifMuse -> NotifEditor
         }
 }
 
@@ -138,13 +140,30 @@ fun SettingsHost(openHistory: Boolean = false, onExit: () -> Unit) {
             }
         }
     }
-    val page = Page.valueOf(pageName)
+    // 知らない名前(版が変わる前の保存状態)なら、トップにする。
+    val page = Page.entries.firstOrNull { it.name == pageName } ?: Page.Top
+    var historyQuery by rememberSaveable { mutableStateOf("") }
+
+    fun back() { page.parent?.let { pageName = it.name } ?: onExit() }
+
+    fun openEditor(target: EditorPage, query: String = "") {
+        historyQuery = query
+        pageName = when (target) {
+            EditorPage.Main -> Page.NotifEditor
+            EditorPage.Apps -> Page.NotifApps
+            EditorPage.History -> Page.NotifHistory
+            EditorPage.Persona -> Page.NotifPersona
+            EditorPage.Times -> Page.NotifTimes
+            EditorPage.Muted -> Page.NotifMuted
+            EditorPage.Muse -> Page.NotifMuse
+        }.name
+    }
 
     BackHandler(enabled = true) {
         when {
             smartSearchOpen -> smartSearchOpen = false
             backupOpen -> backupOpen = false
-            else -> page.parent?.let { pageName = it.name } ?: onExit()
+            else -> back()
         }
     }
 
@@ -156,6 +175,7 @@ fun SettingsHost(openHistory: Boolean = false, onExit: () -> Unit) {
         when (page) {
             Page.Top -> PageScaffold(page.title, topSpace = 200.dp, subtitle = "Version ${versionName()}") {
                 item { NavRow("Productivity", "Stay efficient and organized") { pageName = Page.Productivity.name } }
+                item { NavRow("通知の編集長", "通知を言い換える・まとめる・そのまま届ける") { pageName = Page.NotifEditor.name } }
                 item { NavRow("Look", "Give your home screen your personal touch") { pageName = Page.Look.name } }
                 item { NavRow("Advanced", null) { pageName = Page.Advanced.name } }
             }
@@ -171,7 +191,7 @@ fun SettingsHost(openHistory: Boolean = false, onExit: () -> Unit) {
                     }
                 }
                 item { SwitchRow("Media Player", "Show a player when music is playing", settings.mediaPlayer) { on -> update { it.copy(mediaPlayer = on) } } }
-                item { NavRow("Notification Editor", "Sort out which notifications matter", icon = false) { pageName = Page.NotifEditor.name } }
+                item { NavRow("通知の編集長", "アプリごとに、言い換える・まとめる・そのままを選ぶ", icon = false) { pageName = Page.NotifEditor.name } }
                 item { SectionTitle("App Organization") }
                 item { NavRow("Hide Apps", "Bring back apps you have hidden", icon = false) { pageName = Page.HideApps.name } }
                 item { SwitchRow("Suggest Often-Used Apps", "Add one suggestion below your favorites", settings.suggestOftenUsed) { on -> update { it.copy(suggestOftenUsed = on) } } }
@@ -204,18 +224,13 @@ fun SettingsHost(openHistory: Boolean = false, onExit: () -> Unit) {
                 }
             }
             Page.HideApps -> HideAppsPage()
-            Page.NotifEditor -> NotifEditorPage(settings, ::update) { target ->
-                pageName = when (target) {
-                    EditorPage.Rules -> Page.NotifRules
-                    EditorPage.History -> Page.NotifHistory
-                    EditorPage.Persona -> Page.NotifPersona
-                    EditorPage.Muse -> Page.NotifMuse
-                }.name
-            }
-            Page.NotifRules -> NotifRulesPage()
-            Page.NotifHistory -> NotifHistoryPage()
-            Page.NotifPersona -> PersonaPage()
-            Page.NotifMuse -> MusePage()
+            Page.NotifEditor -> NotifEditorPage(settings, ::update, open = ::openEditor, onBack = ::back)
+            Page.NotifApps -> NotifAppsPage(settings, ::update, open = ::openEditor, onBack = ::back)
+            Page.NotifHistory -> NotifHistoryPage(settings, ::update, initialQuery = historyQuery, onBack = ::back)
+            Page.NotifPersona -> PersonaPage(onBack = ::back)
+            Page.NotifTimes -> NotifTimesPage(onBack = ::back)
+            Page.NotifMuted -> NotifMutedPage(settings, ::update, onBack = ::back)
+            Page.NotifMuse -> MusePage(onBack = ::back)
         }
 
         if (backupOpen) {
@@ -346,7 +361,7 @@ internal fun RadioRow(title: String, subtitle: String?, selected: Boolean, onSel
 
 /** スイッチ(52 × 32 dp)。material は使わず、自前で描く。 */
 @Composable
-private fun Switch(checked: Boolean) {
+internal fun Switch(checked: Boolean) {
     Box(
         Modifier
             .width(52.dp)

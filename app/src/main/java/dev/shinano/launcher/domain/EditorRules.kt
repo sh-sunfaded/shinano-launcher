@@ -5,10 +5,10 @@ import kotlinx.serialization.Serializable
 /** 通知の扱いの区分(SPEC-M18 第4節)。実際に行うかは、モード([NotifMode.executes])による。 */
 @Serializable
 enum class Lane(val label: String) {
-    PASS("Pass"),
-    REPLACE("Rewrite"),
-    DIGEST("Digest"),
-    DROP_LOG("Log only"),
+    PASS("そのまま"),
+    REPLACE("言い換え"),
+    DIGEST("まとめ"),
+    DROP_LOG("記録だけ"),
 }
 
 /**
@@ -17,24 +17,24 @@ enum class Lane(val label: String) {
  * @property storeText 件名と本文を控えに残してよいか。ハードルール(機密を含む)と会話は残さない
  */
 enum class Reason(val label: String, val storeText: Boolean) {
-    PROTECTED_APP("Security or money app", false),
-    SENSITIVE_TEXT("Code, money or security message", false),
-    HIDDEN_BY_SYSTEM("Content hidden by Android", false),
-    URGENT_CATEGORY("Call, alarm, reminder or event", false),
-    FULL_SCREEN("Full-screen alert", false),
-    CALL_OR_MEDIA("Call or media controls", false),
-    PROGRESS("Progress", false),
-    BUBBLE("Bubble conversation", false),
-    CUSTOM_LAYOUT("Custom layout", false),
-    ONGOING("Ongoing", false),
-    CONVERSATION("Conversation", false),
-    RULE("Your rule", true),
-    POLICY("Approved Muse rule", true),
-    PROMOTION("Looks like a promotion", true),
-    GAME("Looks like a game or fan update", true),
-    REPEATED("Repeats often", true),
-    QUIET("Low importance", true),
-    DEFAULT("No rule matched", true),
+    PROTECTED_APP("認証・お金のアプリ", false),
+    SENSITIVE_TEXT("認証コードやお金の内容", false),
+    HIDDEN_BY_SYSTEM("Android が内容を隠した", false),
+    URGENT_CATEGORY("電話・アラーム・予定", false),
+    FULL_SCREEN("全画面の通知", false),
+    CALL_OR_MEDIA("通話や再生の操作", false),
+    PROGRESS("進み具合の表示", false),
+    BUBBLE("バブルの会話", false),
+    CUSTOM_LAYOUT("独自の見た目の通知", false),
+    ONGOING("出たままの通知", false),
+    CONVERSATION("人との会話", false),
+    RULE("あなたの設定", true),
+    POLICY("Muse のルール", true),
+    PROMOTION("宣伝らしい", true),
+    GAME("ゲームや推し活らしい", true),
+    REPEATED("同じ形が続いている", true),
+    QUIET("重要度が低い", true),
+    DEFAULT("設定なし", true),
 }
 
 /** 判定の入力。Android の型を持たない(JVM テスト可能)。[allText] は機密の判定に使う、通知中のすべての文字列。 */

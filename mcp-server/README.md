@@ -1,7 +1,7 @@
 # Shinano MCP サーバ
 
 Shinano Launcher の「通知の編集長」と Muse をつなぐ小さなサーバ。仕様は `docs/SPEC-M18.md` の第9節。
-ランチャーは、`Notification Editor` → `Muse connection` に、このサーバの URL と `LAUNCHER_TOKEN` を入れるとつながる。
+ランチャーは、`通知の編集長` → `Muse` に、このサーバの URL と `LAUNCHER_TOKEN` を入れるとつながる。
 
 | 口 | 使う側 | キー |
 |---|---|---|
@@ -57,3 +57,5 @@ cd mcp-server
 openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add shinano-muse-token --data-file=-
 ./deploy-gcp.sh <プロジェクトID>
 ```
+
+Muse に役割と方針の書き方を伝える書類は [docs/muse-guide.md](../docs/muse-guide.md)。
