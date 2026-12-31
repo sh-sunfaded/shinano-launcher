@@ -96,7 +96,7 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
                 e.message.orEmpty()
             } catch (e: Exception) {
                 Log.w(TAG, "sync failed: ${e.javaClass.simpleName}")
-                "サーバに届きませんでした。通信を確かめてください"
+                "サーバに接続できませんでした"
             }
             val now = System.currentTimeMillis()
             prefs.edit { putLong(LAST, now); putString(MESSAGE, message) }
@@ -105,7 +105,7 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
     }
 
     private suspend fun exchange(url: String): String {
-        val key = readKey() ?: throw Failure("キーを読めません。接続をやめて、入れ直してください")
+        val key = readKey() ?: throw Failure("キーを読めません。接続を解除して、入れ直してください")
         val body = report().toJson().toByteArray()
         request("$url/v1/reports", key) {
             requestMethod = "POST"
@@ -119,8 +119,8 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
             prefs.getString(ETAG, null)?.let { setRequestProperty("If-None-Match", it) }
             when (responseCode) {
                 200 -> receive(inputStream.use { LimitedRead.readAtMost(it, PolicyCheck.MAX_BYTES) }?.decodeToString(), getHeaderField("ETag"))
-                204 -> "つながりました。Muse の提案はまだありません"
-                304 -> "最新です"
+                204 -> "接続済み。提案はまだありません"
+                304 -> "接続済み。新しい提案はありません"
                 else -> throw failure(responseCode)
             }
         }
@@ -137,9 +137,9 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
             }
             is PolicyResult.Rejected -> {
                 result.version?.let { v -> configs.update { it.withDeclined(v, result.code) } }
-                "届いた提案は使えない形でした(${result.code})"
+                "届いた提案は使えませんでした(${result.code})"
             }
-            PolicyResult.Known -> "最新です"
+            PolicyResult.Known -> "接続済み。新しい提案はありません"
         }
         prefs.edit { putString(ETAG, etag) }
         return message
@@ -147,8 +147,8 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
 
     private fun failure(code: Int) = Failure(
         when (code) {
-            401 -> "キーが違います。ランチャー用のキーか確かめてください"
-            in 300..399 -> "別の場所へ転送されました。URL を確かめてください"
+            401 -> "キーが違います。ランチャー用のキーを入れてください"
+            in 300..399 -> "サーバの URL が違います"
             else -> "サーバのエラーです($code)"
         },
     )

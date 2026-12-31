@@ -8,7 +8,7 @@ enum class Lane(val label: String) {
     PASS("そのまま"),
     REPLACE("言い換え"),
     DIGEST("まとめ"),
-    DROP_LOG("記録だけ"),
+    DROP_LOG("履歴のみ"),
 }
 
 /**
@@ -17,7 +17,7 @@ enum class Lane(val label: String) {
  * @property storeText 件名と本文を控えに残してよいか。ハードルール(機密を含む)と会話は残さない
  */
 enum class Reason(val label: String, val storeText: Boolean) {
-    PROTECTED_APP("認証・お金のアプリ", false),
+    PROTECTED_APP("認証やお金のアプリ", false),
     SENSITIVE_TEXT("認証コードやお金の内容", false),
     HIDDEN_BY_SYSTEM("Android が内容を隠した", false),
     URGENT_CATEGORY("電話・アラーム・予定", false),
@@ -28,13 +28,13 @@ enum class Reason(val label: String, val storeText: Boolean) {
     CUSTOM_LAYOUT("独自の見た目の通知", false),
     ONGOING("出たままの通知", false),
     CONVERSATION("人との会話", false),
-    RULE("あなたの設定", true),
-    POLICY("Muse のルール", true),
-    PROMOTION("宣伝らしい", true),
-    GAME("ゲームや推し活らしい", true),
-    REPEATED("同じ形が続いている", true),
+    RULE("自分で選んだ扱い", true),
+    POLICY("Muse の提案", true),
+    PROMOTION("宣伝の可能性", true),
+    GAME("ゲームなどのお知らせの可能性", true),
+    REPEATED("似た通知が多い", true),
     QUIET("重要度が低い", true),
-    DEFAULT("設定なし", true),
+    DEFAULT("扱いを選んでいない", true),
 }
 
 /** 判定の入力。Android の型を持たない(JVM テスト可能)。[allText] は機密の判定に使う、通知中のすべての文字列。 */

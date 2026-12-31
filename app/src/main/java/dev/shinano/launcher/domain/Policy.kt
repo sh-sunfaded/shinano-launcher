@@ -119,8 +119,8 @@ data class PolicyChange(val kind: Kind, val title: String, val detail: String) {
     companion object {
         fun between(old: PolicyContent, new: PolicyContent, label: (String) -> String): List<PolicyChange> {
             fun rule(r: PolicyRule) = listOfNotNull(
-                r.lane.label, r.templateId?.let { "文 $it" }, r.channel?.let { "チャンネル $it" }, r.titleContains?.let { "件名に「$it」" },
-                r.textContains?.let { "本文に「$it」" }, "優先度 ${r.priority}".takeIf { _ -> r.priority != 100 }, r.reason,
+                r.lane.label, r.templateId?.let { "使う文: $it" }, r.channel?.let { "種類: $it" }, r.titleContains?.let { "タイトルに「$it」を含む" },
+                r.textContains?.let { "本文に「$it」を含む" }, "優先度: ${r.priority}".takeIf { _ -> r.priority != 100 }, r.reason,
             ).joinToString("\n")
             fun <T> diff(a: List<T>, b: List<T>, id: (T) -> String, title: (T) -> String, detail: (T) -> String): List<PolicyChange> {
                 val before = a.associateBy(id)

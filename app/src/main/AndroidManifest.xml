@@ -43,11 +43,16 @@
             </intent-filter>
         </activity>
 
-        <!-- 設定画面(SPEC-v0.2 第4節・ST5)。長押しシートと全アプリ一覧の `○` セクションから開く。 -->
+        <!-- 設定画面(SPEC-v0.2 第4節・ST5)。長押しシートと全アプリ一覧の `○` セクションから開く。
+             ホームのタスクに入れると、ホームへ戻るたびに破棄されるので、別のタスクにする(最近使ったアプリの一覧にも出る)。 -->
         <activity
             android:name=".settings.SettingsActivity"
             android:exported="false"
-            android:label="@string/settings_label" />
+            android:label="@string/settings_label"
+            android:launchMode="singleTask"
+            android:taskAffinity="dev.shinano.launcher.settings"
+            android:theme="@style/Theme.ShinanoSettings"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- ダイジェストの時刻に、AlarmManager から呼ばれる(SPEC-M18 M20)。 -->
         <receiver
