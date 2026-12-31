@@ -5,10 +5,10 @@ import kotlinx.serialization.Serializable
 /** 通知の扱いの区分(SPEC-M18 第4節)。実際に行うかは、モード([NotifMode.executes])による。 */
 @Serializable
 enum class Lane(val label: String) {
-    PASS("そのまま"),
-    REPLACE("言い換え"),
-    DIGEST("まとめ"),
-    DROP_LOG("記録だけ"),
+    PASS("通常の通知"),
+    REPLACE("キャラクター通知"),
+    DIGEST("まとめて通知"),
+    DROP_LOG("通知しない"),
 }
 
 /**
@@ -17,24 +17,24 @@ enum class Lane(val label: String) {
  * @property storeText 件名と本文を控えに残してよいか。ハードルール(機密を含む)と会話は残さない
  */
 enum class Reason(val label: String, val storeText: Boolean) {
-    PROTECTED_APP("認証・お金のアプリ", false),
-    SENSITIVE_TEXT("認証コードやお金の内容", false),
-    HIDDEN_BY_SYSTEM("Android が内容を隠した", false),
+    PROTECTED_APP("認証・金融アプリ", false),
+    SENSITIVE_TEXT("認証・金融に関する内容", false),
+    HIDDEN_BY_SYSTEM("内容が非表示の通知", false),
     URGENT_CATEGORY("電話・アラーム・予定", false),
     FULL_SCREEN("全画面の通知", false),
-    CALL_OR_MEDIA("通話や再生の操作", false),
-    PROGRESS("進み具合の表示", false),
-    BUBBLE("バブルの会話", false),
-    CUSTOM_LAYOUT("独自の見た目の通知", false),
-    ONGOING("出たままの通知", false),
-    CONVERSATION("人との会話", false),
-    RULE("あなたの設定", true),
-    POLICY("Muse のルール", true),
-    PROMOTION("宣伝らしい", true),
-    GAME("ゲームや推し活らしい", true),
-    REPEATED("同じ形が続いている", true),
+    CALL_OR_MEDIA("通話・メディアの操作", false),
+    PROGRESS("進行状況の通知", false),
+    BUBBLE("バブル", false),
+    CUSTOM_LAYOUT("カスタム表示の通知", false),
+    ONGOING("常駐通知", false),
+    CONVERSATION("会話", false),
+    RULE("自分で設定", true),
+    POLICY("Muse の提案", true),
+    PROMOTION("宣伝の可能性", true),
+    GAME("ゲームなどのお知らせの可能性", true),
+    REPEATED("似た通知が多い", true),
     QUIET("重要度が低い", true),
-    DEFAULT("設定なし", true),
+    DEFAULT("未設定", true),
 }
 
 /** 判定の入力。Android の型を持たない(JVM テスト可能)。[allText] は機密の判定に使う、通知中のすべての文字列。 */

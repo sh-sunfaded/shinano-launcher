@@ -22,10 +22,10 @@ import kotlinx.coroutines.delay
 /** ペルソナの通知を出す(SPEC-M18 M19・M20)。出したあと、自分の通知一覧で確認する(C3)。 */
 class PersonaNotifier(private val context: Context, private val avatar: PersonaAvatar) {
     enum class ChannelId(val id: String, val title: String, val importance: Int) {
-        URGENT("persona_urgent", "ペルソナ(急ぎ)", NotificationManager.IMPORTANCE_HIGH),
-        NORMAL("persona_normal", "ペルソナ(ふつう)", NotificationManager.IMPORTANCE_DEFAULT),
-        DIGEST("persona_digest", "ペルソナ(まとめ)", NotificationManager.IMPORTANCE_LOW),
-        SILENT("persona_silent", "ペルソナ(音なし)", NotificationManager.IMPORTANCE_MIN),
+        URGENT("persona_urgent", "重要な通知", NotificationManager.IMPORTANCE_HIGH),
+        NORMAL("persona_normal", "通常の通知", NotificationManager.IMPORTANCE_DEFAULT),
+        DIGEST("persona_digest", "まとめて通知", NotificationManager.IMPORTANCE_LOW),
+        SILENT("persona_silent", "サイレント通知", NotificationManager.IMPORTANCE_MIN),
     }
 
     private val manager = context.getSystemService(NotificationManager::class.java)

@@ -4,121 +4,133 @@ import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.shinano.launcher.AppContainer
-import dev.shinano.launcher.domain.EditorConfig
+import dev.shinano.launcher.domain.PersonaSettings
 import dev.shinano.launcher.domain.PersonaText
 import dev.shinano.launcher.ui.SettingsAppIcon
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** ペルソナの設定(SPEC-M18 M19・M23): 見本を見ながら、画像・名前・呼び方・一言を決める。原文の併記、ホームのカード。 */
+/** ペルソナの設定(SPEC-M18 M19・M23)。見本を見ながら決める。入力は、自動で保存する。 */
 @Composable
 internal fun PersonaPage(onBack: () -> Unit) {
+    // 保存した値を読み終えるまで、入力欄を出さない(既定の値で上書きしないため)。
+    var loaded by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { AppContainer.editorConfig.read(); loaded = true }
+    val config by AppContainer.editorConfig.config.collectAsStateWithLifecycle()
+    if (!loaded) {
+        PageFrame(Page.Persona.title, onBack) { }
+        return
+    }
+    // Muse の提案を使って中身が変わったら、入力欄も新しい値にする。
+    key(config.policy?.version) { PersonaForm(onBack) }
+}
+
+@Composable
+private fun PersonaForm(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val config by AppContainer.editorConfig.config.collectAsStateWithLifecycle()
     val image by AppContainer.personaAvatar.image.collectAsStateWithLifecycle()
     val apps by AppContainer.appRepository.apps.collectAsStateWithLifecycle()
     val label = rememberAppLabels()
-    // Muse の方針を承認して中身が変わったら、入力欄も新しい値にする。
     val persona = config.persona
-    val name = key(persona.name) { rememberTextFieldState(persona.name) }
-    val callsUser = key(persona.callsUser) { rememberTextFieldState(persona.callsUser) }
-    val line = key(persona.line) { rememberTextFieldState(persona.line) }
+    val name = rememberTextFieldState(persona.name)
+    val callsUser = rememberTextFieldState(persona.callsUser)
+    val line = rememberTextFieldState(persona.line)
     var pictureError by remember { mutableStateOf<String?>(null) }
     var pickingApp by remember { mutableStateOf(false) }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { pictureError = if (AppContainer.personaAvatar.set(uri)) null else "この画像は読めませんでした" }
+        if (uri != null) scope.launch { pictureError = if (AppContainer.personaAvatar.set(uri)) null else "画像を読み込めませんでした。" }
     }
     fun choosePicture() {
         try {
             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         } catch (_: ActivityNotFoundException) {
-            pictureError = "この端末には、画像を選ぶ画面がありません"
+            pictureError = "画像を選択できるアプリがありません。"
         }
     }
 
-    val draft = persona.copy(name = name.text.trim().take(40).toString(), callsUser = callsUser.text.trim().take(40).toString(), line = line.text.trim().take(120).toString())
-    val error = when {
-        draft.name.isEmpty() -> "名前を入れてください"
-        !PersonaText.keepsFacts("", "", draft.line) -> "一言に、数字やリンクは入れられません"
-        else -> null
+    fun typed(base: PersonaSettings) = base.copy(name = name.text.trim().take(40).toString(), callsUser = callsUser.text.trim().take(40).toString(), line = line.text.trim().take(120).toString())
+    val draft = typed(persona)
+
+    // 入力が止まったとき・ページを離れるとき・アプリを離れるときに保存する。
+    // 直前の入力が画面にまだ反映されていないことがあるので、入力欄から直接読む。
+    fun save() {
+        val saved = AppContainer.editorConfig.config.value.persona
+        val new = typed(saved)
+        if (new != saved && personaError(new) == null) saveEditor { it.copy(persona = it.persona.copy(name = new.name, callsUser = new.callsUser, line = new.line)) }
     }
+    LaunchedEffect(draft) {
+        delay(600)
+        save()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { save() }
+    DisposableEffect(Unit) { onDispose { save() } }
+    val error = personaError(draft)
 
     Box(Modifier.fillMaxSize()) {
-        EditorScaffold("ペルソナ", onBack) {
+        PageFrame(Page.Persona.title, onBack) {
+            item(key = "preview-title") { Heading("プレビュー") }
+            item(key = "preview") { NotificationPreview(PersonaText.render("スタミナ", "120 回復しました", "ゲーム", draft, emptyList(), 0), draft, "ゲーム") }
+            item(key = "words-title") { Heading("プロフィール") }
+            item(key = "words") {
+                Group {
+                    InputItem("名前", name)
+                    InputItem("あなたの呼び方", callsUser, hint = "例: プロデューサー")
+                    InputItem("冒頭のメッセージ", line)
+                    SwitchItem("元の通知を表示", "通知を展開したときに表示", persona.showOriginal) { on -> saveEditor { it.copy(persona = it.persona.copy(showOriginal = on)) } }
+                }
+            }
+            item(key = "words-note") { Note(error ?: "変更は自動的に保存されます。{app} はアプリ名に置き換わります。", if (error == null) colors.sub else colors.danger) }
+            item(key = "picture-title") { Heading("画像") }
             item(key = "picture") {
-                Panel {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.clip(CircleShape).clickable(onClick = ::choosePicture)) { Avatar(image, draft.name, 72.dp) }
-                        Spacer(Modifier.width(16.dp))
-                        Column(Modifier.weight(1f)) {
-                            SmallButton(if (image == null) "画像を選ぶ" else "画像を変える", ::choosePicture)
-                            if (image != null) SmallButton("画像を外す") { scope.launch { AppContainer.personaAvatar.clear() } }
-                        }
-                    }
-                    Txt(pictureError ?: "画像は、この端末の中だけに保存します", color = if (pictureError == null) SUB else BAD, size = 13.sp)
+                Group {
+                    Item(if (image == null) "画像を選択" else "画像を変更", lead = { Avatar(image, draft.name, 40.dp) }, onClick = ::choosePicture)
+                    if (image != null) Item("画像を削除", danger = true) { scope.launch { AppContainer.personaAvatar.clear() } }
                 }
             }
-            item(key = "name") { InputField("名前", name) }
-            item(key = "calls") { InputField("あなたの呼び方", callsUser, hint = "例: プロデューサー") }
-            item(key = "line") { InputField("通知に添える一言({app} はアプリ名)", line) }
-            item(key = "preview") {
-                Column {
-                    Heading("見本")
-                    // 専用の文(Muse のテンプレート)がない通知の形。
-                    NotificationPreview(PersonaText.render("スタミナ", "120 回復しました", "ゲーム", draft, emptyList(), 0), draft, "ゲーム")
-                    if (config.policy?.content?.templates?.isNotEmpty() == true) Hint("Muse の文がある通知では、この一言の代わりに Muse の文を使います。")
+            pictureError?.let { item(key = "picture-error") { Note(it, colors.danger) } }
+            item(key = "home-title") { Heading("キャラクターのカード") }
+            item(key = "home") {
+                Group {
+                    SwitchItem("ホーム画面に表示", "時計の下に表示", config.showCard) { on -> saveEditor { it.copy(showCard = on) } }
+                    if (config.showCard) Item("タップしたときの動作", config.assistantPackage?.let(label) ?: Page.History.title) { pickingApp = true }
                 }
-            }
-            if (error != null) item(key = "error") { Txt(error, color = BAD, size = 14.sp) }
-            if (draft != persona && error == null) {
-                item(key = "save") {
-                    ActionButton("保存する") { saveEditor { it.copy(persona = it.persona.copy(name = draft.name, callsUser = draft.callsUser, line = draft.line)) } }
-                }
-            }
-            item(key = "original") {
-                ItemRow("原文も見せる", "通知を開いたとき、元の文を下に添えます", trailing = { Switch(persona.showOriginal) }) {
-                    saveEditor { it.copy(persona = it.persona.copy(showOriginal = !it.persona.showOriginal)) }
-                }
-            }
-            item(key = "home") { Heading("ホーム画面") }
-            item(key = "card") {
-                ItemRow("ペルソナのカードを出す", "時計の下に、ひとことと、まとめ待ちの件数を出します", trailing = { Switch(config.showCard) }) { saveEditor { it.copy(showCard = !it.showCard) } }
-            }
-            if (config.showCard) {
-                item(key = "opens") { ItemRow("カードを押すと開くもの", config.assistantPackage?.let(label) ?: "通知の履歴", trailing = { Arrow() }) { pickingApp = true } }
             }
         }
         if (pickingApp) {
-            fun choose(transform: (EditorConfig) -> EditorConfig) { pickingApp = false; saveEditor(transform) }
-            EditorSheet("カードを押すと開くもの", onClose = { pickingApp = false }) {
-                ItemRow("通知の履歴") { choose { it.copy(assistantPackage = null) } }
-                apps.sortedBy { it.label.lowercase() }.forEach { app ->
-                    ItemRow(app.label, leading = { SettingsAppIcon(app.packageName, 36.dp) }) { choose { it.copy(assistantPackage = app.packageName) } }
+            fun choose(pkg: String?) { pickingApp = false; saveEditor { it.copy(assistantPackage = pkg) } }
+            Sheet("タップしたときの動作", onClose = { pickingApp = false }) {
+                Group {
+                    Item(Page.History.title, lead = { GlyphCircle(Glyph.History) }) { choose(null) }
+                    apps.sortedBy { it.label.lowercase() }.forEach { app -> Item(app.label, lead = { SettingsAppIcon(app.packageName, 40.dp) }) { choose(app.packageName) } }
                 }
             }
         }
     }
+}
+
+/** 保存できない理由。なければ null。 */
+private fun personaError(p: PersonaSettings): String? = when {
+    p.name.isEmpty() -> "名前を入力してください。"
+    !PersonaText.keepsFacts("", "", p.line) -> "冒頭のメッセージに、数字とリンクは使用できません。"
+    else -> null
 }

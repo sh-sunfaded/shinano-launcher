@@ -55,7 +55,7 @@ fun PersonaCard(state: PersonaCardState, avatar: Bitmap?, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(HomeMetrics.RowIconLabelGap))
         Column(Modifier.weight(1f)) {
-            val waiting = if (state.waiting > 0) " · まとめ待ち ${state.waiting} 件" else ""
+            val waiting = if (state.waiting > 0) " · 未配信 ${state.waiting} 件" else ""
             BasicText(text = state.name + waiting, style = TextStyle(color = tone.text, fontSize = 16.sp, shadow = tone.shadow), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicText(text = state.line, style = TextStyle(color = tone.subText, fontSize = 14.sp, lineHeight = 20.sp, shadow = tone.shadow), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

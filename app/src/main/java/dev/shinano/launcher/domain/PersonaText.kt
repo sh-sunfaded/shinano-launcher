@@ -9,7 +9,7 @@ import java.time.LocalDate
  */
 data class Rendered(val text: String, val original: String?) {
     /** 展開したときの本文(要望書 9.2)。 */
-    val expanded: String get() = if (original == null) text else "$text\n──\n原文: $original"
+    val expanded: String get() = if (original == null) text else "$text\n──\n元の通知: $original"
 }
 
 /** ペルソナの文を作る(要望書 8.1・8.2)。事実が欠ける・増えるときは、原文に一言を添える形に戻す。 */
