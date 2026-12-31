@@ -73,7 +73,7 @@ test("keys are required and not interchangeable", async () => {
   assert.equal((await launcher("/v1/policy", {}, tokens.muse)).status, 401);
   assert.equal((await launcher("/mcp", { method: "POST", body: "{}" })).status, 401);
   assert.equal((await launcher("/v1/policy", {}, "")).status, 401);
-  assert.equal((await fetch(`${base}/healthz`)).status, 200);
+  assert.equal((await fetch(`${base}/health`)).status, 200);
   assert.equal((await fetch(`${base}/other`)).status, 404);
 });
 

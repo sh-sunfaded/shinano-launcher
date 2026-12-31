@@ -7,7 +7,7 @@ Shinano Launcher の「通知の編集長」と Muse をつなぐ小さなサー
 |---|---|---|
 | `/mcp`(MCP Streamable HTTP) | Muse | `MUSE_TOKEN` |
 | `GET /v1/policy`・`POST /v1/reports` | ランチャー | `LAUNCHER_TOKEN` |
-| `GET /healthz` | 死活の確認 | なし |
+| `GET /health` | 死活の確認 | なし |
 
 MCP の道具: `get_reports`(集計)、`get_policy`・`list_policy_versions`(方針)、`propose_policy`(改訂案の登録)。
 登録しただけでは何も変わらない。適用は、ランチャーの画面で本人が承認してから。
@@ -25,11 +25,24 @@ node --env-file=.env src/main.ts
 
 確認: `npm test`(試験)、`npm run typecheck`(型)。
 
-## 公開する
+## 公開する(Google Cloud Run)
 
-- **HTTPS が必須**。サーバ自身は HTTP なので、HTTPS を受け持つサービスかリバースプロキシの後ろに置く。
-- 保存先(`DATA_DIR`。Docker では `/data`)は**消えないディスク**にする。台数は 1 台。関数型のサービス(呼び出しごとに消えるもの)では動かない。
-- `docker build -t shinano-mcp mcp-server`。キーは環境変数で渡し、リポジトリに入れない。
+1. [Cloud Shell](https://shell.cloud.google.com/) を開く(ログイン済みで、必要な道具も入っている)。プロジェクトの課金が有効で、自分がオーナーであること。
+2. このリポジトリを取得し、次を実行する。作るものを表示してから確認を求める。
+
+```
+cd mcp-server
+./deploy-gcp.sh <プロジェクトID>
+```
+
+3. 最後に、Muse に設定する URL と、キーを表示するコマンドが出る。
+
+- 更新するときも同じコマンド。キーとデータはそのまま残る。
+- 使わない間は 0 台になる。最初の 1 回の応答は少し遅い。
+- `allUsers` を禁止する組織のポリシーがあると、公開の段階で失敗する。
+- やめるとき: `gcloud run services delete shinano-mcp --region=asia-northeast1`。データを消すには、バケット `<プロジェクトID>-shinano-mcp` も消す。
+
+ほかの場所に置く場合: HTTPS を受け持つものの後ろに置き、`DATA_DIR`(Docker では `/data`)を消えないディスクにして、1 台で動かす。
 
 ## Muse につなぐ
 
@@ -38,4 +51,9 @@ node --env-file=.env src/main.ts
 - URL: `https://<サーバ>/mcp`
 - 認証: `Authorization: Bearer <MUSE_TOKEN>`
 
-キーを替えるときは、環境変数を変えて再起動する。
+キーを替えるとき(GCP): 新しい版を足して、もう一度公開する。古いキーは、入れ替わった時点で使えなくなる。
+
+```
+openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add shinano-muse-token --data-file=-
+./deploy-gcp.sh <プロジェクトID>
+```

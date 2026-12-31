@@ -53,7 +53,7 @@ export function createApp(store: Store, tokens: Tokens): Server {
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
     const route = `${req.method} ${path}`;
-    if (route === "GET /healthz") return send(res, 200, { ok: true });
+    if (route === "GET /health") return send(res, 200, { ok: true });
 
     const token = path === "/mcp" ? tokens.muse : path.startsWith("/v1/") ? tokens.launcher : null;
     if (token === null) throw new HttpError(404, "not found");
