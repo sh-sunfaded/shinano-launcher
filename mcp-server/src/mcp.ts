@@ -7,7 +7,8 @@ const INSTRUCTIONS = `Shinano Launcher sorts Android notifications for one perso
 Workflow: read get_reports and get_policy, discuss with the producer, then call propose_policy with the COMPLETE new policy.
 A proposal changes nothing by itself: the producer sees the difference on the phone and approves or rejects it there.
 Reports contain counts only. Notification titles, texts and senders are never available here; ask the producer if you need an example, and do not put private message content into rules.
-Calls, alarms, codes, money and security notifications always pass on the phone; no rule can change that.`;
+Calls, alarms, codes, money and security notifications always pass on the phone; no rule can change that.
+- The producer also makes rules on the phone, and those win. When one of them rewrites a notification, the phone uses the template of a matching REPLACE rule, or else the template whose id is "default". If neither keeps every fact, the original text is shown.`;
 
 const ok = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] });
 const fail = (text: string) => ({ content: [{ type: "text" as const, text }], isError: true });

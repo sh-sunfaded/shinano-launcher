@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
                 requestedOrientation = if (rotate) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
         }
+        if (savedInstanceState == null) openRequestedApp(intent)
         // ウィジェットの追加(PU4)で、システムの画面(バインドの確認ダイアログ・ウィジェットの設定画面)を開く。
         val viewModel = ViewModelProvider(this)[HomeViewModel::class.java]
         lifecycleScope.launch {
@@ -83,6 +84,8 @@ class MainActivity : ComponentActivity() {
     // PU5: ウィジェットの更新を受けるのは、画面が前面の間だけ。
     override fun onStart() {
         super.onStart()
+        // M22: 設定してあり、前回から 1 時間たっていれば、集計を送って方針を確かめる。
+        AppContainer.museSync.onHome()
         AppContainer.widgetHost.startListening()
         // M16 TX4: 壁紙の色が変わったら色調を再判定する。登録は onStart、解除は onStop。onStart でも 1 回判定する。
         AppContainer.wallpaperTone.refresh()
@@ -114,14 +117,21 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         val wasForeground = !stoppedSinceResume
         super.onNewIntent(intent)
+        openRequestedApp(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             ViewModelProvider(this)[HomeViewModel::class.java].onHomeKey(wasForeground)
         }
     }
 
-    private companion object {
-        const val TAG = "MainActivity"
-        const val REQUEST_BIND = 0x5301
-        const val REQUEST_CONFIGURE = 0x5302
+    /** 再起動のあとに出し直した通知を押したとき: 元の操作は残っていないので、アプリを開く(SPEC-M18 第7節)。 */
+    private fun openRequestedApp(intent: Intent) {
+        intent.getStringExtra(EXTRA_OPEN_PACKAGE)?.let { AppContainer.appRepository.launch(it) }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_PACKAGE = "dev.shinano.launcher.open_package"
+        private const val TAG = "MainActivity"
+        private const val REQUEST_BIND = 0x5301
+        private const val REQUEST_CONFIGURE = 0x5302
     }
 }

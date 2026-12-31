@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
-import android.graphics.Rect
 import android.net.Uri
 import android.util.Log
 import dev.shinano.launcher.domain.CustomIconRules
@@ -120,26 +119,13 @@ class CustomIconStore(context: Context) {
 
     private fun write(packageName: String, source: () -> ImageDecoder.Source): Boolean {
         if (!CustomIconRules.isValidPackage(packageName)) return false
-        // 途中で失敗しても前の画像が壊れないよう、別のファイルに書いてから置き換える。
-        val tmp = File(dir, "$packageName.tmp")
         return try {
-            val bitmap = ImageDecoder.decodeBitmap(source()) { decoder, info, _ ->
-                val crop = requireNotNull(CustomIconRules.centerSquare(info.size.width, info.size.height))
-                val size = CustomIconRules.SIZE_PX
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                decoder.setTargetSize(crop.width, crop.height)
-                decoder.crop = Rect(crop.left, crop.top, crop.left + size, crop.top + size)
-            }
-            dir.mkdirs()
-            val written = tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            val ok = written && tmp.renameTo(file(packageName))
+            val ok = SquareImage.save(source(), File(dir, "$packageName.tmp"), file(packageName))
             if (ok) _stamps.update { it + (packageName to counter.incrementAndGet()) }
             ok
         } catch (e: Exception) {
             Log.w(TAG, "custom icon failed: $packageName", e)
             false
-        } finally {
-            tmp.delete()
         }
     }
 

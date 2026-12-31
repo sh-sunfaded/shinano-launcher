@@ -6,8 +6,17 @@ import kotlinx.serialization.json.Json
 /** アイコンの形(SPEC-v0.2 ST3)。`DEFAULT` はアプリのアイコンそのまま、`DOTS` はアイコンの代わりに小さな点。 */
 enum class IconShape { DEFAULT, CIRCLE, ROUNDED_SQUARE, DOTS }
 
-/** 通知の編集長のモード(SPEC-M18 5.1)。言い換え・まとめは、作った段階で足す。 */
-enum class NotifMode { OFF, WATCH }
+/** 通知の編集長のモード(SPEC-M18 5.1)。 */
+enum class NotifMode {
+    OFF, WATCH, REWRITE, FULL;
+
+    /** このモードで、[lane] を実際に行うか。 */
+    fun executes(lane: Lane): Boolean = when (lane) {
+        Lane.PASS -> false
+        Lane.REPLACE -> this == REWRITE || this == FULL
+        Lane.DIGEST, Lane.DROP_LOG -> this == FULL
+    }
+}
 
 /**
  * 設定の値(SPEC-v0.2 5.9 ST2〜ST4)。既定値は仕様のとおり。反映は即時(`SettingsRepository` の Flow を各画面が読む)。

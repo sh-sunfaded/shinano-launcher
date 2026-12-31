@@ -19,6 +19,7 @@ data class NotifAction(val title: String, val intent: PendingIntent?, val isRepl
  * @property isConversation 会話形式(MessagingStyle)。ホームの行で本文を最大 3 行にする(NT2)
  * @property largeIcon カードに出す大きい画像(送信者の画像など)。なければアプリのアイコンを使う
  * @property actions カードのボタンにする Action(返信用を含む。NT6)
+ * @property original 言い換えた通知の原文(カードに出す)。[isRewritten] は言い換えた通知か(SPEC-M18 第3節)
  */
 data class NotifSnapshot(
     val key: String,
@@ -31,6 +32,8 @@ data class NotifSnapshot(
     val isConversation: Boolean = false,
     val largeIcon: Icon? = null,
     val actions: List<NotifAction> = emptyList(),
+    val original: String? = null,
+    val isRewritten: Boolean = false,
 )
 
 /** StatusBarNotification から必要な値だけを取り出したもの。取り出しは data 層(NotifBridge)の責務。 */
@@ -47,6 +50,8 @@ data class RawNotif(
     val isConversation: Boolean = false,
     val largeIcon: Icon? = null,
     val actions: List<NotifAction> = emptyList(),
+    val original: String? = null,
+    val isRewritten: Boolean = false,
 )
 
 /**
@@ -105,6 +110,8 @@ object NotifRules {
             isConversation = raw.isConversation,
             largeIcon = raw.largeIcon,
             actions = raw.actions,
+            original = raw.original,
+            isRewritten = raw.isRewritten,
         )
 
         // 新しい通知を先頭に置いてから投稿時刻の降順に並べる(安定ソートなので同時刻は新着が先)。

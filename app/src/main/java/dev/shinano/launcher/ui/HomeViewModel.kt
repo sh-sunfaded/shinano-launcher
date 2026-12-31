@@ -165,7 +165,7 @@ class HomeViewModel : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     /** 通知の加工(お気に入りへの絞り込み)は UI が収集している間だけ行う(WhileSubscribed)。 */
-    val uiState: StateFlow<HomeUiState> = combine(base, notifs.state, notifs.listenerEnabled, combine(replyStatus, AppContainer.mediaMonitor.state) { r, m -> r to m }, usage.usage) { b, n, enabled, (rs, media), usageData ->
+    val uiState: StateFlow<HomeUiState> = combine(base, notifs.state, notifs.listenerEnabled, combine(replyStatus, AppContainer.mediaMonitor.state, AppContainer.notifEditor.card, ::Triple), usage.usage) { b, n, enabled, (rs, media, card), usageData ->
         // 消えた通知の入力欄・送信状態は持ち越さない。
         val liveKeys = n.snapshots.values.flatMapTo(HashSet()) { list -> list.map { it.key } }
         drafts.keys.retainAll(liveKeys)
@@ -182,6 +182,7 @@ class HomeViewModel : ViewModel() {
         b.copy(
             suggestedApp = suggested,
             media = media,
+            personaCard = card,
             listenerEnabled = enabled,
             notifByPkg = if (b.settings.homeNotifications) n.snapshots.filterKeys { it in onHome } else emptyMap(),
             replyStatus = rs.filterKeys { it in liveKeys },
@@ -544,7 +545,13 @@ class HomeViewModel : ViewModel() {
     }
 
     /** Home が前面に戻るたびに通知アクセスの有効状態を再評価する(F10)。 */
-    fun refreshListenerEnabled() = notifs.refreshEnabled()
+    fun refreshListenerEnabled() {
+        notifs.refreshEnabled()
+        AppContainer.notifEditor.refreshCard()
+    }
+
+    /** ペルソナカード(M23)を押したときに開くアプリを開く。選んでいない・開けないときは false。 */
+    fun openAssistant(): Boolean = AppContainer.editorConfig.config.value.assistantPackage?.let(apps::launch) == true
 
     private companion object {
         const val TAG = "HomeViewModel"

@@ -25,6 +25,8 @@ data class BackupDoc(
     val icons: Map<String, String>? = null,
     /** 形を選んだ代わりのアイコン(package → `square` / `round`)。 */
     val iconShapes: Map<String, String>? = null,
+    /** 通知の編集長の設定(本人のルール・ペルソナの文・時刻)。Muse の方針は含めない(戻すときに承認を飛ばさないため)。M19 より前はない。 */
+    val editor: EditorConfig? = null,
 )
 
 /** 読み込みの結果。 */
@@ -77,6 +79,7 @@ object BackupOps {
         usage: UsageData,
         icons: Map<String, String> = emptyMap(),
         iconShapes: Map<String, CustomIconShape> = emptyMap(),
+        editor: EditorConfig = EditorConfig(),
     ): BackupDoc = BackupDoc(
         favorites = favorites,
         hidden = hidden.sorted(),
@@ -85,6 +88,15 @@ object BackupOps {
         usage = usage,
         icons = icons.toSortedMap(),
         iconShapes = iconShapes.mapValues { it.value.key }.toSortedMap(),
+        editor = mergeEditor(EditorConfig(), editor),
+    )
+
+    /** 復元する編集長の設定。方針に関わるものは、[current] のまま残す。 */
+    fun mergeEditor(current: EditorConfig, backup: EditorConfig): EditorConfig = backup.copy(
+        policy = current.policy,
+        previousPolicy = current.previousPolicy,
+        pendingPolicy = current.pendingPolicy,
+        declined = current.declined,
     )
 
     fun encodeIcons(icons: Map<String, ByteArray>): Map<String, String> = icons.mapValues { Base64.encode(it.value) }

@@ -67,6 +67,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** 通知の編集長の下のページ。 */
+internal enum class EditorPage { Rules, History, Persona, Muse }
+
 private enum class Page(val title: String) {
     Top("Shinano settings"),
     Productivity("Productivity"),
@@ -74,6 +77,19 @@ private enum class Page(val title: String) {
     Advanced("Advanced"),
     HideApps("Hide Apps"),
     NotifEditor("Notification Editor"),
+    NotifRules("Rules"),
+    NotifHistory("History"),
+    NotifPersona("Persona"),
+    NotifMuse("Muse connection"),
+    ;
+
+    val parent: Page?
+        get() = when (this) {
+            Top -> null
+            Productivity, Look, Advanced -> Top
+            HideApps, NotifEditor -> Productivity
+            NotifRules, NotifHistory, NotifPersona, NotifMuse -> NotifEditor
+        }
 }
 
 /**
@@ -82,12 +98,12 @@ private enum class Page(val title: String) {
  * ホームが同じ Flow を読む)。BACK で 1 階層戻り、トップで BACK すると閉じる(ホーム/全アプリ一覧に戻る。ST5)。
  */
 @Composable
-fun SettingsHost(onExit: () -> Unit) {
+fun SettingsHost(openHistory: Boolean = false, onExit: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = AppContainer.settingsRepository
     val settings by repo.settings.collectAsStateWithLifecycle()
-    var pageName by rememberSaveable { mutableStateOf(Page.Top.name) }
+    var pageName by rememberSaveable { mutableStateOf(if (openHistory) Page.NotifHistory.name else Page.Top.name) }
     var smartSearchOpen by rememberSaveable { mutableStateOf(false) }
     var backupOpen by rememberSaveable { mutableStateOf(false) }
     var backupMessage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -128,9 +144,7 @@ fun SettingsHost(onExit: () -> Unit) {
         when {
             smartSearchOpen -> smartSearchOpen = false
             backupOpen -> backupOpen = false
-            page == Page.HideApps || page == Page.NotifEditor -> pageName = Page.Productivity.name
-            page != Page.Top -> pageName = Page.Top.name
-            else -> onExit()
+            else -> page.parent?.let { pageName = it.name } ?: onExit()
         }
     }
 
@@ -190,7 +204,18 @@ fun SettingsHost(onExit: () -> Unit) {
                 }
             }
             Page.HideApps -> HideAppsPage()
-            Page.NotifEditor -> NotifEditorPage(settings, ::update)
+            Page.NotifEditor -> NotifEditorPage(settings, ::update) { target ->
+                pageName = when (target) {
+                    EditorPage.Rules -> Page.NotifRules
+                    EditorPage.History -> Page.NotifHistory
+                    EditorPage.Persona -> Page.NotifPersona
+                    EditorPage.Muse -> Page.NotifMuse
+                }.name
+            }
+            Page.NotifRules -> NotifRulesPage()
+            Page.NotifHistory -> NotifHistoryPage()
+            Page.NotifPersona -> PersonaPage()
+            Page.NotifMuse -> MusePage()
         }
 
         if (backupOpen) {
@@ -307,7 +332,7 @@ internal fun NavRow(title: String, subtitle: String?, icon: Boolean = true, onCl
     SettingRow(title, subtitle, icon, onClick)
 
 @Composable
-private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) =
+internal fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) =
     SettingRow(title, subtitle, icon = false, onClick = { onChange(!checked) }) { Switch(checked) }
 
 @Composable
@@ -382,7 +407,7 @@ private fun BackupSheet(message: String?, onCreate: () -> Unit, onRestore: () ->
         ) {
             BasicText(text = "Backup & Restore", style = TextStyle(color = TEXT, fontSize = 24.sp, fontWeight = FontWeight.Medium))
             BasicText(
-                text = "Save your favorites, hidden apps, pop-ups, settings, usage and custom icons to a file, and restore them later. Wallpaper, shortcuts and widgets are not included.",
+                text = "Save your favorites, hidden apps, pop-ups, settings, usage, custom icons and notification rules to a file, and restore them later. Wallpaper, shortcuts and widgets are not included.",
                 style = TextStyle(color = SUB, fontSize = 14.sp, lineHeight = 19.sp),
                 modifier = Modifier.padding(bottom = 12.dp),
             )
@@ -458,7 +483,7 @@ private fun HideAppsPage() {
     }
 }
 
-private fun startSafely(context: android.content.Context, intent: Intent) {
+internal fun startSafely(context: android.content.Context, intent: Intent) {
     try {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (e: ActivityNotFoundException) {
@@ -478,7 +503,7 @@ private fun versionName(): String {
 private const val MAX_BACKUP_BYTES = 32 * 1024 * 1024
 
 internal val BG = Color(0xFF0A122A)
-private val CARD = Color(0xFF222D47)
+internal val CARD = Color(0xFF222D47)
 internal val TEXT = Color(0xFFEAF0FF)
 internal val SUB = Color(0xFF9AA8CC)
 internal val ACCENT = Color(0xFFA9B6FF)

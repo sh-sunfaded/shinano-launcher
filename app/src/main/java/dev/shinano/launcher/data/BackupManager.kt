@@ -23,6 +23,7 @@ class BackupManager(
     private val usage: UsageRepository,
     private val apps: AppRepository,
     private val icons: CustomIconStore,
+    private val editor: EditorConfigRepository,
 ) {
     /** 今の状態から、バックアップの JSON を作る。 */
     fun create(): String = BackupCodec.encode(
@@ -34,6 +35,7 @@ class BackupManager(
             usage = usage.usage.value,
             icons = BackupOps.encodeIcons(icons.export()),
             iconShapes = icons.shapes.value,
+            editor = editor.config.value,
         ),
     )
 
@@ -54,6 +56,7 @@ class BackupManager(
         usage.replace(d.usage)
         // M17 より前のバックアップ(null)は、今の代わりのアイコンをそのままにする。
         d.icons?.let { icons.replaceAll(BackupOps.decodeIcons(it), BackupOps.decodeShapes(d.iconShapes.orEmpty())) }
+        d.editor?.let { backup -> editor.update { BackupOps.mergeEditor(it, backup) } }
         return RestoreResult.Restored(d.favorites.size)
     }
 }

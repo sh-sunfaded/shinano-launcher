@@ -312,6 +312,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             onMediaPrevious = viewModel::mediaPrevious,
             onMediaPlayPause = viewModel::mediaPlayPause,
             onMediaNext = viewModel::mediaNext,
+            onPersonaCard = { if (!viewModel.openAssistant()) context.startActivity(SettingsActivity.historyIntent(context)) },
             contentPadding = PaddingValues(
                 start = HomeMetrics.ColumnStart,
                 end = HomeMetrics.ColumnEnd,
@@ -525,6 +526,7 @@ private fun FavoritesList(
     onMediaPrevious: () -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
+    onPersonaCard: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -534,6 +536,13 @@ private fun FavoritesList(
     LazyColumn(state = listState, modifier = modifier, contentPadding = contentPadding) {
         // 先頭要素は時計ブロック(HM1)。スクロールで一緒に流れる。
         item(key = "clock") { ClockBlock(showBattery = state.settings.showBattery) }
+        // ペルソナカード(M23): 時計ブロックの直下。
+        state.personaCard?.let { card ->
+            item(key = "persona") {
+                val avatar by AppContainer.personaAvatar.image.collectAsStateWithLifecycle()
+                PersonaCard(card, avatar, onPersonaCard)
+            }
+        }
         // メディアプレイヤー(MD1): 時計ブロックの直下。設定 `Media Player` が ON で、再生中(または一時停止から 5 分以内)のとき。
         state.media?.let { m ->
             item(key = "media") { MediaPlayerBlock(m, onPrevious = onMediaPrevious, onPlayPause = onMediaPlayPause, onNext = onMediaNext) }

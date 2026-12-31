@@ -6,6 +6,12 @@
     <!-- ホームの下スワイプで通知シェードを開く(SPEC-v0.2 第3節の 17・GS3)。通常権限で、インストール時に自動付与される。 -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
 
+    <!-- ペルソナの通知を出す(SPEC-M18 M19)。Android 13 以上では、言い換えのモードを選んだときに許可を求める。 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- 本人が設定した API サーバとの通信だけに使う(SPEC-M18 第9節)。設定するまで通信しない。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Android 11+ のパッケージ可視性: 起動可能アプリを LauncherApps で全件列挙するために必要。権限ではない。 -->
     <queries>
         <intent>
@@ -21,6 +27,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
+        android:usesCleartextTraffic="false"
         android:supportsRtl="true"
         android:theme="@style/Theme.ShinanoLauncher">
 
@@ -41,6 +48,11 @@
             android:name=".settings.SettingsActivity"
             android:exported="false"
             android:label="@string/settings_label" />
+
+        <!-- ダイジェストの時刻に、AlarmManager から呼ばれる(SPEC-M18 M20)。 -->
+        <receiver
+            android:name=".service.DigestReceiver"
+            android:exported="false" />
 
         <!-- 通知アクセス用のリスナー。この形でないと設定画面に現れない(SPEC 第7節)。 -->
         <service

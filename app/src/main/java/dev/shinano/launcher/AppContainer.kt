@@ -4,7 +4,12 @@ import android.app.Application
 import android.util.Log
 import dev.shinano.launcher.data.AppIconCache
 import dev.shinano.launcher.data.AppRepository
+import dev.shinano.launcher.data.DigestAlarm
+import dev.shinano.launcher.data.EditorConfigRepository
 import dev.shinano.launcher.data.FavoritesRepository
+import dev.shinano.launcher.data.MuseSync
+import dev.shinano.launcher.data.PersonaAvatar
+import dev.shinano.launcher.data.PersonaNotifier
 import dev.shinano.launcher.data.BackupManager
 import dev.shinano.launcher.data.CustomIconStore
 import dev.shinano.launcher.data.HiddenAppsRepository
@@ -50,6 +55,12 @@ object AppContainer {
         private set
     lateinit var notifEditor: NotifEditor
         private set
+    lateinit var editorConfig: EditorConfigRepository
+        private set
+    lateinit var personaAvatar: PersonaAvatar
+        private set
+    lateinit var museSync: MuseSync
+        private set
     lateinit var usageRepository: UsageRepository
         private set
     lateinit var hiddenAppsRepository: HiddenAppsRepository
@@ -85,9 +96,16 @@ object AppContainer {
         popupConfigRepository = PopupConfigRepository(context, appScope)
         widgetHost = WidgetHostController(context)
         settingsRepository = SettingsRepository(context, appScope)
+        editorConfig = EditorConfigRepository(context, appScope)
+        personaAvatar = PersonaAvatar(context, appScope)
         notifBridge = NotifBridge(context, appScope)
-        notifEditor = NotifEditor(context.packageName, settingsRepository.settings, settingsRepository, NotifRecordStore(context), appScope)
-        backupManager = BackupManager(favoritesRepository, hiddenAppsRepository, popupConfigRepository, settingsRepository, usageRepository, appRepository, customIcons)
+        notifEditor = NotifEditor(
+            context, settingsRepository, editorConfig, NotifRecordStore(context), PersonaNotifier(context, personaAvatar), notifBridge, DigestAlarm(context),
+            labelOf = { pkg -> appRepository.apps.value.firstOrNull { it.packageName == pkg }?.label ?: pkg },
+            appScope,
+        )
+        museSync = MuseSync(context, editorConfig, notifEditor::report, appScope)
+        backupManager = BackupManager(favoritesRepository, hiddenAppsRepository, popupConfigRepository, settingsRepository, usageRepository, appRepository, customIcons, editorConfig)
         wallpaperTone = WallpaperTone(context, appScope, settingsRepository.settings)
         mediaMonitor = MediaMonitor(context, appScope, settingsRepository.settings, notifBridge.listenerEnabled)
         notifBridge.refreshEnabled()
@@ -96,6 +114,9 @@ object AppContainer {
         initialized = true
         Log.i(TAG, "initialized")
     }
+
+    /** 画面を閉じても最後まで終わらせたい保存・通信。 */
+    fun launchInApp(block: suspend () -> Unit) { appScope.launch { block() } }
 
     /** 6.6: アンインストール済みの pkg は起動時に除外して保存し直す。 */
     private fun pruneUninstalledFavorites() {
