@@ -2,6 +2,7 @@ package dev.shinano.launcher.data
 
 import android.app.NotificationManager
 import dev.shinano.launcher.data.PersonaNotifier.ChannelId
+import dev.shinano.launcher.domain.Mirrors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,6 +19,13 @@ class PersonaChannelTest {
     /** ポップアップは HIGH でしか出ない。おやすみ時間とサイレントモードの間・まとめて通知では出さない。 */
     @Test fun popups_onlyOutsideMutedTimeAndDigest() {
         assertEquals(listOf(ChannelId.URGENT, ChannelId.NORMAL), ChannelId.entries.filter { it.importance == NotificationManager.IMPORTANCE_HIGH })
+    }
+
+    /** 同じ枠で届いた新着は知らせる。中身の同じ再投稿と、元のアプリが望まない更新では知らせない。 */
+    @Test fun newContentInTheSameSlot_alertsAgain() {
+        assertFalse(Mirrors.updatesQuietly(unchanged = false, sourceAlertsOnce = false))
+        assertTrue(Mirrors.updatesQuietly(unchanged = true, sourceAlertsOnce = false))
+        assertTrue(Mirrors.updatesQuietly(unchanged = false, sourceAlertsOnce = true))
     }
 
     /** 作成済みのチャンネルの重要度は上げられないので、同じ ID を使い回すと直らない。 */

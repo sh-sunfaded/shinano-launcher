@@ -57,13 +57,16 @@ class PersonaNotifier(private val context: Context, private val avatar: PersonaA
         manager.currentInterruptionFilter.let { it != NotificationManager.INTERRUPTION_FILTER_ALL && it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN }
 
     /** 鏡像を出し、出たことを確認できたら true。 */
-    suspend fun postMirror(sbn: StatusBarNotification, label: String, rendered: Rendered, persona: PersonaSettings, channel: ChannelId): Boolean {
+    suspend fun postMirror(
+        sbn: StatusBarNotification, label: String, rendered: Rendered, persona: PersonaSettings, channel: ChannelId, unchanged: Boolean,
+    ): Boolean {
         val source = sbn.notification
         val b = mirror(rendered, label, persona, channel)
             .setWhen(if (source.`when` > 0) source.`when` else sbn.postTime)
             .setContentIntent(source.contentIntent)
             .setVisibility(source.visibility)
             .setTimeoutAfter(source.timeoutAfter)
+            .setOnlyAlertOnce(Mirrors.updatesQuietly(unchanged, source.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0))
         source.actions.orEmpty().filter { it.actionIntent != null && !it.title.isNullOrBlank() }.take(MAX_ACTIONS).forEach { b.addAction(copy(it)) }
         return post(sbn.key, Mirrors.ID, b)
     }
@@ -107,7 +110,6 @@ class PersonaNotifier(private val context: Context, private val avatar: PersonaA
             .setContentText(rendered.text)
             .setStyle(Notification.BigTextStyle().bigText(rendered.expanded))
             .setSubText(label)
-            .setOnlyAlertOnce(true)
             .addExtras(Bundle().apply { putString(EXTRA_ORIGINAL, rendered.original) })
 
     /** アイコンは元アプリの資源を指すことがあるので持ち込まない(返信の入力はそのまま持つ)。 */

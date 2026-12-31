@@ -154,7 +154,7 @@ class NotifEditor(
 
         if (!repeat) store.markSeen(sbn.key)
         val applied = execute && when (verdict.lane) {
-            Lane.REPLACE -> replace(posted, facts, verdict, config, persona)
+            Lane.REPLACE -> replace(posted, facts, verdict, config, persona, repeat)
             else -> store.withRecord(if (repeat) null else record.copy(applied = true, digest = if (verdict.lane == Lane.DIGEST) DigestState.WAITING else DigestState.NONE), now) {
                 removeOriginal(sbn)
             }
@@ -175,7 +175,9 @@ class NotifEditor(
         }
     }
 
-    private suspend fun replace(posted: Event.Posted, facts: NotifFacts, verdict: Verdict, config: EditorConfig, channel: PersonaNotifier.ChannelId): Boolean {
+    private suspend fun replace(
+        posted: Event.Posted, facts: NotifFacts, verdict: Verdict, config: EditorConfig, channel: PersonaNotifier.ChannelId, unchanged: Boolean,
+    ): Boolean {
         val sbn = posted.sbn
         return SafeSwap.run(
             post = {
@@ -183,7 +185,7 @@ class NotifEditor(
                 val seed = (facts.title to facts.text).hashCode()
                 val label = labelOf(sbn.packageName)
                 val rendered = PersonaText.render(facts.title, facts.text, label, config.persona, variants, seed)
-                notifier.postMirror(sbn, label, rendered, config.persona, channel)
+                notifier.postMirror(sbn, label, rendered, config.persona, channel, unchanged)
                     .also { Log.d(TAG, "mirror: shown=$it elapsed=${SystemClock.elapsedRealtime() - posted.at}ms") }
             },
             removeOriginal = { removeOriginal(sbn) },
