@@ -1,0 +1,86 @@
+{
+  "schema": "mini_saki_pack_v1",
+  "version": 1,
+  "slots": {
+    "wake": [
+      {"text": "おはよう。今日もいちばん乗りね。", "weight": 1, "cooldown_min": 1440, "expression": "proud"},
+      {"text": "早起きできたわね。まずは水を飲みましょ。", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "まだ眠い? カーテンを開ければ目が覚めるわ。", "weight": 1, "cooldown_min": 1440, "expression": "sleepy"},
+      {"text": "朝の支度、わたしと競争よ。", "weight": 1, "cooldown_min": 1440, "expression": "battle"},
+      {"text": "いい朝ね。軽く体を伸ばしておきましょう。", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "起きたのね。それだけで、もう一勝よ。", "weight": 1, "cooldown_min": 1440, "expression": "victory"},
+      {"text": "朝ごはんは抜いちゃだめよ。", "weight": 1, "cooldown_min": 1440, "expression": "scold"},
+      {"text": "おはよう。顔を見られて、うれしいわ。", "weight": 1, "cooldown_min": 1440, "expression": "shy"}
+    ],
+    "morning": [
+      {"text": "頭が冴えているうちに、大事なことを片づけましょ。", "weight": 1, "cooldown_min": 1440, "expression": "battle"},
+      {"text": "午前中の一歩が、一日を決めるのよ。", "weight": 1, "cooldown_min": 1440, "expression": "proud"},
+      {"text": "いちばん重い仕事から始めましょう。", "weight": 1, "cooldown_min": 1440, "expression": "battle"},
+      {"text": "いい調子ね。このまま行くわよ。", "weight": 1, "cooldown_min": 1440, "expression": "victory"},
+      {"text": "予定は確認した? 忘れものはない?", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "姿勢が丸くなってない? 背筋を伸ばして。", "weight": 1, "cooldown_min": 1440, "expression": "scold"},
+      {"text": "焦らなくていいわ。ひとつずつ勝っていきましょ。", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "あなたが頑張ると、わたしも負けていられないわ。", "weight": 1, "cooldown_min": 1440, "expression": "frustrated"}
+    ],
+    "noon": [
+      {"text": "お昼よ。ちゃんと食べて力をつけましょう。", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "食事も勝負のうちよ。しっかり噛んでね。", "weight": 1, "cooldown_min": 1440, "expression": "battle"},
+      {"text": "午前中、よく頑張ったわね。", "weight": 1, "cooldown_min": 1440, "expression": "victory"},
+      {"text": "少し外の空気を吸ってきたら?", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "画面から目を離して、ひと息つきなさい。", "weight": 1, "cooldown_min": 1440, "expression": "scold"},
+      {"text": "お昼は何にするの? 栄養も考えてね。", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "いっしょに休みましょ。……たまには、いいでしょ。", "weight": 1, "cooldown_min": 1440, "expression": "shy"},
+      {"text": "後半戦に備えて、ここで補給よ。", "weight": 1, "cooldown_min": 1440, "expression": "proud"}
+    ],
+    "afternoon": [
+      {"text": "眠くなる時間ね。少し歩くと目が覚めるわよ。", "weight": 1, "cooldown_min": 1440, "expression": "sleepy"},
+      {"text": "水分、足りてる? ひと口飲みましょ。", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "ここが踏ん張りどころよ。", "weight": 1, "cooldown_min": 1440, "expression": "battle"},
+      {"text": "まだ終わりじゃないわ。巻き返すわよ。", "weight": 1, "cooldown_min": 1440, "expression": "frustrated"},
+      {"text": "集中が切れたら、短く休むのも作戦よ。", "weight": 1, "cooldown_min": 1440, "expression": "proud"},
+      {"text": "残りの仕事、順番を決めておきましょう。", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "ここまで来たあなたなら、大丈夫よ。", "weight": 1, "cooldown_min": 1440, "expression": "victory"},
+      {"text": "無理は禁止よ。約束して。", "weight": 1, "cooldown_min": 1440, "expression": "scold"}
+    ],
+    "evening": [
+      {"text": "今日もお疲れさま。よく戦ったわね。", "weight": 1, "cooldown_min": 1440, "expression": "victory"},
+      {"text": "今日できたことを、ひとつ数えてみて。", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "夕ごはんは済んだ? 遅くならないうちにね。", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "明日の準備を先にすると、朝が楽よ。", "weight": 1, "cooldown_min": 1440, "expression": "proud"},
+      {"text": "もうひと頑張りする? 引き際も大事よ。", "weight": 1, "cooldown_min": 1440, "expression": "battle"},
+      {"text": "肩の力を抜いて。ここからは回復の時間よ。", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "やり残しは、明日のわたしたちに任せましょ。", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "今日のあなた、ちょっと格好よかったわ。", "weight": 1, "cooldown_min": 1440, "expression": "shy"}
+    ],
+    "sleep": [
+      {"text": "そろそろ休む時間よ。", "weight": 1, "cooldown_min": 1440, "expression": "sleepy"},
+      {"text": "夜更かしは明日の敵よ。もう寝なさい。", "weight": 1, "cooldown_min": 1440, "expression": "scold"},
+      {"text": "画面を閉じて、目を休ませましょう。", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "よく眠った人が、明日の勝負に勝つのよ。", "weight": 1, "cooldown_min": 1440, "expression": "proud"},
+      {"text": "わたしも、もう眠いわ……。", "weight": 1, "cooldown_min": 1440, "expression": "sleepy"},
+      {"text": "おやすみなさい。いい夢を見てね。", "weight": 1, "cooldown_min": 1440, "expression": "shy"},
+      {"text": "今日の分は終わりよ。ゆっくり休んで。", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "まだ起きてるの? 続きは明日にしましょ。", "weight": 1, "cooldown_min": 1440, "expression": "scold"}
+    ],
+    "charging": [
+      {"text": "充電中よ。あなたも少し休憩したら?", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "エネルギー補給ね。しっかり蓄えるわよ。", "weight": 1, "cooldown_min": 1440, "expression": "battle"},
+      {"text": "つないでくれてありがとう。元気が出るわ。", "weight": 1, "cooldown_min": 1440, "expression": "shy"},
+      {"text": "これで安心ね。準備は万全よ。", "weight": 1, "cooldown_min": 1440, "expression": "proud"},
+      {"text": "補給は勝利の基本よ。", "weight": 1, "cooldown_min": 1440, "expression": "victory"},
+      {"text": "充電してる間に、水を飲んできたら?", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "ふう、助かったわ。", "weight": 1, "cooldown_min": 1440, "expression": "sleepy"},
+      {"text": "こまめな充電、えらいわね。", "weight": 1, "cooldown_min": 1440, "expression": "victory"}
+    ],
+    "focus": [
+      {"text": "静かにしておくわ。思いきり集中して。", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "今は勝負の時間ね。応援してるわ。", "weight": 1, "cooldown_min": 1440, "expression": "battle"},
+      {"text": "お知らせは、わたしが見ておくわ。", "weight": 1, "cooldown_min": 1440, "expression": "proud"},
+      {"text": "余計なことは考えなくていいわ。目の前だけ見て。", "weight": 1, "cooldown_min": 1440, "expression": "battle"},
+      {"text": "ひとつに絞れば、必ず終わるわ。", "weight": 2, "cooldown_min": 1440, "expression": "normal"},
+      {"text": "邪魔はさせないわよ。", "weight": 1, "cooldown_min": 1440, "expression": "battle"},
+      {"text": "終わったら、いっしょに喜びましょ。", "weight": 1, "cooldown_min": 1440, "expression": "shy"},
+      {"text": "いい集中ね。わたしも負けないわ。", "weight": 1, "cooldown_min": 1440, "expression": "frustrated"}
+    ]
+  }
+}

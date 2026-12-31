@@ -122,6 +122,13 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             progress.animateTo(0f, tween(durationMillis = 390))
         }
     }
+    // 表情と一言は、ホームが描けてから動かし始める(SPEC-M27)。ここで失敗しても、ホームは使えるようにするため。
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        withFrameNanos { }
+        AppContainer.miniPersona.start()
+    }
+
     val overlayMounted by remember { derivedStateOf { progress.value > 0f } }
 
     val searchProgress = remember { Animatable(0f) }
@@ -545,7 +552,8 @@ private fun FavoritesList(
         state.personaCard?.let { card ->
             item(key = "persona") {
                 val avatar by AppContainer.personaAvatar.image.collectAsStateWithLifecycle()
-                PersonaCard(card, avatar, onPersonaCard)
+                val expressions by AppContainer.expressionImages.images.collectAsStateWithLifecycle()
+                PersonaCard(card, card.expression?.let { expressions[it] } ?: avatar, onPersonaCard)
             }
         }
         // メディアプレイヤー(MD1): 時計ブロックの直下。設定 `Media Player` が ON で、再生中(または一時停止から 5 分以内)のとき。
