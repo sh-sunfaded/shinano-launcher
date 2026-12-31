@@ -1,5 +1,6 @@
 package dev.shinano.launcher.domain
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -52,9 +53,12 @@ data class PersonaSettings(
 data class EditorConfig(
     val rules: List<EditorRule> = emptyList(),
     val persona: PersonaSettings = PersonaSettings(),
-    val sleepOn: Boolean = true,
-    val sleepStart: Int = 20 * 60,
-    val sleepEnd: Int = 4 * 60,
+    /** おやすみ時間。その間は、キャラクター通知の音とポップアップを出さない。 */
+    @SerialName("quietOn") val sleepOn: Boolean = false,
+    /** 初期値がオンだった頃の保存値([migrated])。 */
+    @SerialName("sleepOn") val oldSleepOn: Boolean? = null,
+    val sleepStart: Int = DEFAULT_SLEEP_START,
+    val sleepEnd: Int = DEFAULT_SLEEP_END,
     val digestTimes: List<Int> = listOf(4 * 60 + 30, 12 * 60, 19 * 60 + 30),
     /** 承認して使っている方針・その前の方針・承認待ちの方針(第9節)。 */
     val policy: Policy? = null,
@@ -75,6 +79,12 @@ data class EditorConfig(
             ?: policyRules.filter { it.templateId != null && it.matches(facts, channel) }.maxByOrNull { it.priority }?.templateId
             ?: DEFAULT_TEMPLATE
         return templates.firstOrNull { it.id == id }?.variants.orEmpty()
+    }
+
+    /** 初期値がオンだった頃の設定を直す。時刻を変えてあれば本人が使っているので、オンのまま残す。 */
+    fun migrated(): EditorConfig {
+        val old = oldSleepOn ?: return this
+        return copy(sleepOn = old && (sleepStart != DEFAULT_SLEEP_START || sleepEnd != DEFAULT_SLEEP_END), oldSleepOn = null)
     }
 
     /** ルールを足す。範囲が同じルールは置き換える。 */
@@ -111,6 +121,8 @@ data class EditorConfig(
 
     companion object {
         const val DEFAULT_TEMPLATE = "default"
+        private const val DEFAULT_SLEEP_START = 20 * 60
+        private const val DEFAULT_SLEEP_END = 4 * 60
     }
 }
 
@@ -121,5 +133,5 @@ object EditorConfigCodec {
     fun encode(c: EditorConfig): String = json.encodeToString(EditorConfig.serializer(), c)
 
     fun decode(text: String?): EditorConfig =
-        if (text.isNullOrBlank()) EditorConfig() else runCatching { json.decodeFromString(EditorConfig.serializer(), text) }.getOrDefault(EditorConfig())
+        if (text.isNullOrBlank()) EditorConfig() else runCatching { json.decodeFromString(EditorConfig.serializer(), text).migrated() }.getOrDefault(EditorConfig())
 }

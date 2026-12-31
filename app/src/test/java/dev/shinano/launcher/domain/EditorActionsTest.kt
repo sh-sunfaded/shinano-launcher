@@ -125,7 +125,21 @@ class EditorActionsTest {
 
     @Test fun sleep_crossesMidnight() {
         assertEquals(listOf(true, true, false, false), listOf(20 * 60, 3 * 60 + 59, 4 * 60, 12 * 60).map { DigestSchedule.inSleep(it, 20 * 60, 4 * 60) })
-        assertFalse(DigestSchedule.isSleeping(21 * 60, EditorConfig(sleepOn = false)))
+        assertFalse(DigestSchedule.isSleeping(21 * 60, EditorConfig()))
+        assertTrue(DigestSchedule.isSleeping(21 * 60, EditorConfig(sleepOn = true)))
+    }
+
+    /** 初期値がオンだった頃の保存値は、時刻を変えていなければオフにする。 */
+    @Test fun sleep_oldDefaultIsTurnedOff_butChosenTimesStay() {
+        fun old(on: Boolean, start: Int, end: Int) = """{"sleepOn":$on,"sleepStart":$start,"sleepEnd":$end}"""
+        assertFalse(EditorConfigCodec.decode(old(true, 1200, 240)).sleepOn)
+        assertTrue(EditorConfigCodec.decode(old(true, 1320, 420)).sleepOn)
+        assertFalse(EditorConfigCodec.decode(old(false, 1320, 420)).sleepOn)
+        val backup = BackupCodec.decode("""{"app":"shinano-launcher","version":1,"editor":${old(true, 1200, 240)}}""") as BackupDecoded.Ok
+        assertFalse(backup.doc.editor!!.sleepOn)
+        // 更新したあとに自分でオンにしたものは、初期値の時刻のままでも残る。
+        val chosen = EditorConfigCodec.decode(old(true, 1200, 240)).copy(sleepOn = true)
+        assertEquals(chosen, EditorConfigCodec.decode(EditorConfigCodec.encode(chosen)))
     }
 
     @Test fun digestSlots_nextAndLast() {

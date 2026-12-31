@@ -63,7 +63,7 @@ object BackupCodec {
             doc.app != APP -> BackupDecoded.NotBackup
             doc.version > VERSION -> BackupDecoded.TooNew
             doc.version < 1 -> BackupDecoded.NotBackup
-            else -> BackupDecoded.Ok(doc)
+            else -> BackupDecoded.Ok(doc.copy(editor = doc.editor?.migrated()))
         }
     }
 }
