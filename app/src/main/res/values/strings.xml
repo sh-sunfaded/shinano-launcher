@@ -1,14 +1,14 @@
 <resources>
     <string name="app_name">Shinano Launcher</string>
-    <string name="favorites_empty">画面の右端からアプリ一覧を開き、アプリを長押しすると、お気に入りに追加できます</string>
+    <string name="favorites_empty">画面右端からアプリ一覧を開き、アプリを長押ししてお気に入りに追加できます</string>
     <!-- 検索画面(SPEC-v0.2 SR2・SR4・SR6)。言葉は docs/words.md にそろえる。 -->
     <string name="search_hint">アプリを検索</string>
     <string name="search_tap_to_open">検索キーで開く</string>
-    <string name="search_last_result">前回の結果</string>
+    <string name="search_last_result">前回の検索結果</string>
     <string name="search_frequent">よく検索するアプリ</string>
     <string name="notif_listener_label">Shinano Launcher</string>
     <string name="notif_enable_band">通知へのアクセスを許可</string>
-    <string name="settings_label">Shinano の設定</string>
+    <string name="settings_label">ホームの設定</string>
     <string name="reply_hint">返信</string>
     <string name="notif_dismiss">消去</string>
     <string name="reply_send">送信</string>
@@ -16,39 +16,39 @@
     <string name="reply_failed">送信できませんでした</string>
     <!-- 全アプリ一覧の末尾の Shinano のセクション(SPEC-v0.2 IX8)。言葉は docs/words.md にそろえる。 -->
     <string name="own_section_title">Shinano Launcher</string>
-    <string name="own_settings_item">Shinano の設定</string>
+    <string name="own_settings_item">ホームの設定</string>
     <!-- 長押しシート・Edit favorites(SPEC-v0.2 LP1〜LP6)。言葉は docs/words.md にそろえる。 -->
     <string name="sheet_favorite">お気に入りに追加</string>
     <string name="sheet_edit_favorites">お気に入りを編集</string>
-    <string name="sheet_edit_icon">アイコンの画像を選ぶ</string>
-    <string name="sheet_reset_icon">アイコンを元に戻す</string>
+    <string name="sheet_edit_icon">アイコンを変更</string>
+    <string name="sheet_reset_icon">アイコンをデフォルトに戻す</string>
     <string name="sheet_icon_shape">アイコンの形</string>
     <string name="sheet_icon_square">四角</string>
     <string name="sheet_icon_round">丸</string>
     <string name="icon_load_failed">画像を読み込めませんでした</string>
     <string name="sheet_app_info">アプリ情報</string>
     <string name="sheet_uninstall">アンインストール</string>
-    <string name="sheet_advanced">そのほか</string>
-    <string name="sheet_edit_popup">%1$s のポップアップを編集</string>
+    <string name="sheet_advanced">その他</string>
+    <string name="sheet_edit_popup">%1$s のウィジェットとショートカット</string>
     <string name="sheet_hide">アプリを非表示にする</string>
     <string name="sheet_hide_system_subtitle">システムのアプリなので、アンインストールできません。</string>
-    <string name="sheet_shinano_settings">Shinano の設定</string>
+    <string name="sheet_shinano_settings">ホームの設定</string>
     <string name="edit_favorites_title">お気に入りを編集</string>
     <string name="edit_favorites_desc1">お気に入りは、ホーム画面に表示されます</string>
-    <string name="edit_favorites_desc2">ホーム画面に出るのは、上から 8 個までです</string>
+    <string name="edit_favorites_desc2">ホーム画面には上から 8 個まで表示されます</string>
     <string name="edit_favorites_selected">選択中</string>
     <string name="edit_favorites_suggestions">おすすめのアプリ</string>
     <string name="edit_favorites_often">よく使うアプリ</string>
     <string name="edit_favorites_rarely">あまり使わないアプリ</string>
     <string name="edit_favorites_done">完了</string>
-    <string name="edit_popup_title">%1$s のポップアップを編集</string>
+    <string name="edit_popup_title">%1$s のウィジェットとショートカット</string>
     <string name="edit_popup_widgets">ウィジェット</string>
     <string name="edit_popup_add_widget">ウィジェットを追加</string>
     <string name="edit_popup_shortcuts">%1$s のショートカット</string>
     <string name="edit_popup_shortcuts_subtitle">ショートカット</string>
     <string name="edit_popup_remove_widget">削除</string>
     <string name="select_widget_title">ウィジェットを追加</string>
-    <string name="select_widget_desc">アプリを開かずに、情報を見られます。</string>
+    <string name="select_widget_desc">アプリを開かずに情報を確認できます。</string>
     <string name="select_widget_count_one">ウィジェット 1 個</string>
     <string name="select_widget_count_many">ウィジェット %1$d 個</string>
 </resources>

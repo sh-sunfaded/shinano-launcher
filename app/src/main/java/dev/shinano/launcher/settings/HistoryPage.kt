@@ -65,7 +65,7 @@ internal fun HistoryPage(settings: Settings, update: UpdateSettings, initialQuer
 
     Box(Modifier.fillMaxSize()) {
         PageFrame(Page.History.title, onBack) {
-            item(key = "search") { Group { InputItem(null, query, hint = "アプリ名や内容で検索") } }
+            item(key = "search") { Group { InputItem(null, query, hint = "通知を検索") } }
             item(key = "filter") {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Chip("すべて", filter.lane == null && !filter.wrongOnly) { filter = HistoryFilter() }
@@ -75,8 +75,8 @@ internal fun HistoryPage(settings: Settings, update: UpdateSettings, initialQuer
             }
             when {
                 records == null -> Unit
-                all.isEmpty() -> item(key = "empty") { Note("まだありません。モードを「見るだけ」などにすると、次の通知から残ります。") }
-                days.isEmpty() -> item(key = "none") { Note("見つかりませんでした。") }
+                all.isEmpty() -> item(key = "empty") { Note("通知履歴はありません。「使用する機能」で「履歴のみ」などを選ぶと、以降の通知が保存されます。") }
+                days.isEmpty() -> item(key = "none") { Note("該当する通知はありません。") }
             }
             days.forEach { (day, list) ->
                 item(key = "day:$day") { Heading(dayText(day)) }
@@ -96,14 +96,14 @@ internal fun HistoryPage(settings: Settings, update: UpdateSettings, initialQuer
         selected?.let { r -> RecordSheet(r, label(r.packageName), onDecide = { selected = null; deciding = r }) { selected = null } }
         deciding?.let { r -> TreatmentSheet(r, settings, changeMode, null) { deciding = null } }
         if (confirmClear) {
-            ConfirmSheet("履歴をすべて削除しますか?", "${all.size} 件が消えます。まだ届けていない「まとめ」の通知も消えます。元には戻せません。", "削除", onClose = { confirmClear = false }) {
+            ConfirmSheet("履歴をすべて削除しますか?", "${all.size} 件の履歴を削除します。未配信の通知も削除されます。この操作は取り消せません。", "削除", onClose = { confirmClear = false }) {
                 scope.launch { editor.clear() }
             }
         }
     }
 }
 
-private const val WRONG = "扱いが違う"
+private const val WRONG = "通知方法の誤り"
 
 private fun dayText(day: LocalDate): String {
     val today = LocalDate.now()
@@ -119,13 +119,13 @@ internal fun timeText(at: Long): String = DateTimeFormatter.ofPattern("H:mm").fo
 /** 必ずそのまま届ける通知は、扱いを変えられない。 */
 internal val NotifRecord.canHaveRule: Boolean get() = reason.storeText || reason == Reason.CONVERSATION
 
-private fun NotifRecord.content(): String = listOfNotNull(title, text).filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { sender?.let { "$it からのメッセージ" } ?: "内容は残していません" }
+private fun NotifRecord.content(): String = listOfNotNull(title, text).filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { sender?.let { "$it からのメッセージ" } ?: "内容は保存されていません" }
 
 /** 扱いと、今どうなっているか。 */
 private fun NotifRecord.state(): String = lane.label + when {
-    lane != Lane.PASS && !applied -> "(元の通知を残しました)"
-    digest == DigestState.WAITING -> "(まとめ待ち)"
-    digest == DigestState.DELIVERED -> "(お届け済み)"
+    lane != Lane.PASS && !applied -> "(元の通知を表示)"
+    digest == DigestState.WAITING -> "(未配信)"
+    digest == DigestState.DELIVERED -> "(配信済み)"
     else -> ""
 }
 
@@ -144,7 +144,7 @@ private fun RecordSheet(r: NotifRecord, app: String, onDecide: () -> Unit, onClo
     val editor = AppContainer.notifEditor
     var exclude by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     exclude?.let { (name, run) ->
-        ConfirmSheet("$name を履歴に残さない", "今ある履歴も消え、これからの通知はそのまま届きます。「${Page.Excluded.title}」から戻せます。", "履歴に残さない", onClose = { exclude = null }) { onClose(); run() }
+        ConfirmSheet("$name を履歴から除外しますか?", "保存済みの履歴も削除されます。以降の通知は通常どおり届きます。「${Page.Excluded.title}」で解除できます。", "除外", onClose = { exclude = null }) { onClose(); run() }
         return
     }
     Sheet(app, onClose) {
@@ -153,18 +153,18 @@ private fun RecordSheet(r: NotifRecord, app: String, onDecide: () -> Unit, onClo
             Item(r.state(), "理由: ${r.reason.label}" + (r.candidate?.let { "\nおすすめ: ${it.label}" } ?: ""))
         }
         if (r.canHaveRule) {
-            Box(Modifier.padding(vertical = 8.dp)) { Button("次からの扱いを決める", onClick = onDecide) }
+            Box(Modifier.padding(vertical = 8.dp)) { Button("今後の通知方法を変更", onClick = onDecide) }
         } else {
-            Note("大事な通知の可能性があるため、いつもそのまま届けます。")
+            Note("重要な通知の可能性があるため、通知方法は変更できません。")
         }
         Group {
             Item("$app を開く") { AppContainer.appRepository.launch(r.packageName); onClose() }
-            SwitchItem(WRONG, "印を付けて、あとで見返す", r.wrong) { on ->
+            SwitchItem(WRONG, "印を付けて、後で確認できるようにします", r.wrong) { on ->
                 scope.launch { editor.setWrong(r.id, on) }
                 onClose()
             }
-            r.sender?.let { sender -> Item("この相手を履歴に残さない", sender) { exclude = sender to { AppContainer.launchInApp { editor.protectSender(r.packageName, sender) } } } }
-            Item("このアプリを履歴に残さない") { exclude = app to { AppContainer.launchInApp { editor.protectApp(r.packageName) } } }
+            r.sender?.let { sender -> Item("この送信者を履歴から除外", sender) { exclude = sender to { AppContainer.launchInApp { editor.protectSender(r.packageName, sender) } } } }
+            Item("このアプリを履歴から除外") { exclude = app to { AppContainer.launchInApp { editor.protectApp(r.packageName) } } }
         }
     }
 }

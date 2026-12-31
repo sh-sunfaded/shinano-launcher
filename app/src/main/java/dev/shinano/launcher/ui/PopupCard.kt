@@ -380,7 +380,7 @@ private fun NotificationItem(n: NotifSnapshot, status: ReplyStatus?, showReplyBu
                 // 言い換えた通知は、原文も出す(SPEC-M18 第3節)。
                 n.original?.let { original ->
                     BasicText(
-                        text = "原文: $original",
+                        text = "元の通知: $original",
                         style = TextStyle(color = SurfaceColors.Faint, fontSize = 13.sp, lineHeight = 19.sp),
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,

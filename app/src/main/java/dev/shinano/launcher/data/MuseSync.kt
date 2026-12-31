@@ -105,7 +105,7 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
     }
 
     private suspend fun exchange(url: String): String {
-        val key = readKey() ?: throw Failure("キーを読めません。接続を解除して、入れ直してください")
+        val key = readKey() ?: throw Failure("キーを読み込めません。接続を解除して、もう一度入力してください")
         val body = report().toJson().toByteArray()
         request("$url/v1/reports", key) {
             requestMethod = "POST"
@@ -137,7 +137,7 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
             }
             is PolicyResult.Rejected -> {
                 result.version?.let { v -> configs.update { it.withDeclined(v, result.code) } }
-                "届いた提案は使えませんでした(${result.code})"
+                "提案を適用できませんでした(${result.code})"
             }
             PolicyResult.Known -> "接続済み。新しい提案はありません"
         }
@@ -147,9 +147,9 @@ class MuseSync(context: Context, private val configs: EditorConfigRepository, pr
 
     private fun failure(code: Int) = Failure(
         when (code) {
-            401 -> "キーが違います。ランチャー用のキーを入れてください"
-            in 300..399 -> "サーバの URL が違います"
-            else -> "サーバのエラーです($code)"
+            401 -> "キーが正しくありません。ランチャー用キーを入力してください"
+            in 300..399 -> "サーバの URL が正しくありません"
+            else -> "サーバエラーが発生しました($code)"
         },
     )
 

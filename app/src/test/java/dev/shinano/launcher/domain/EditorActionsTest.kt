@@ -94,7 +94,7 @@ class EditorActionsTest {
         val r = PersonaText.render("スタミナ", "120 回復", "Game", persona, listOf("{app}よ。{text}ですって。"), 0)
         assertEquals("Gameよ。120 回復ですって。", r.text)
         assertEquals("スタミナ / 120 回復", r.original)
-        assertTrue(r.expanded.endsWith("原文: スタミナ / 120 回復"))
+        assertTrue(r.expanded.endsWith("元の通知: スタミナ / 120 回復"))
     }
 
     @Test fun template_thatLosesOrInventsFacts_fallsBackToTheOriginalText() {

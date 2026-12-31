@@ -51,16 +51,16 @@ internal fun saveEditor(transform: (EditorConfig) -> EditorConfig) = AppContaine
 
 private val Lane.note: String
     get() = when (this) {
-        Lane.PASS -> "元の通知を変えません"
-        Lane.REPLACE -> "ペルソナの言葉で伝えます"
-        Lane.DIGEST -> "決まった時刻に、1 つの通知で届けます"
-        Lane.DROP_LOG -> "通知は出さず、履歴に残します"
+        Lane.PASS -> "アプリの通知をそのまま表示します"
+        Lane.REPLACE -> "キャラクターのメッセージで表示します"
+        Lane.DIGEST -> "指定した時刻にまとめて表示します"
+        Lane.DROP_LOG -> "通知を表示せず、履歴にのみ保存します"
     }
 
 /** 扱いの効く範囲。アプリ全体なら null。 */
 internal fun EditorRule.scopeText(): String? = listOfNotNull(
-    channel?.let { "種類: $it" },
-    sender?.let { "相手: $it" },
+    channel?.let { "通知カテゴリ: $it" },
+    sender?.let { "送信者: $it" },
     signature?.let { "似た通知: ${it.replace('\n', ' ')}" },
 ).joinToString("、").ifEmpty { null }
 
@@ -95,14 +95,14 @@ internal fun EditorAddPage(settings: Settings, update: UpdateSettings, openHisto
 
     PageFrame(Page.EditorAdd.title, onBack, listState) {
         item(key = "search") { Group { InputItem(null, query, hint = "アプリを検索") } }
-        listOf("最近、通知が届いたアプリ" to recent, (if (text.isEmpty()) "そのほかのアプリ" else "検索結果") to rest).forEach { (title, list) ->
+        listOf("最近通知が届いたアプリ" to recent, (if (text.isEmpty()) "その他のアプリ" else "検索結果") to rest).forEach { (title, list) ->
             if (list.isNotEmpty()) item(key = title) { Heading(title) }
             groupItems(list, key = { "a:${it.packageName}" }) { app ->
                 Item(app.label, config.appRule(app.packageName)?.lane?.label, lead = { SettingsAppIcon(app.packageName, 40.dp) }) { selected = app.packageName }
             }
         }
-        if (text.isNotEmpty() && rest.isEmpty()) item(key = "none") { Note("見つかりませんでした。") }
-        item(key = "note") { Note("銀行や認証のアプリは、いつもそのまま届くので、ここには出ません。") }
+        if (text.isNotEmpty() && rest.isEmpty()) item(key = "none") { Note("該当するアプリはありません。") }
+        item(key = "note") { Note("金融・認証アプリの通知は常に通常どおり届くため、表示されません。") }
     }
 }
 
@@ -111,7 +111,7 @@ internal fun EditorAddPage(settings: Settings, update: UpdateSettings, openHisto
 private fun LaneChoices(mode: NotifMode, selected: Lane?, onSelect: (Lane) -> Unit) = Group {
     Lane.entries.forEach { lane ->
         val needed = mode.raisedFor(lane)
-        RadioItem(lane.label, lane.note + if (needed == mode) "" else "\nモードも「${needed.title}」に変更", lane == selected) { onSelect(lane) }
+        RadioItem(lane.label, lane.note + if (needed == mode) "" else "\n「使用する機能」も変更されます", lane == selected) { onSelect(lane) }
     }
 }
 
@@ -134,38 +134,38 @@ internal fun AppTreatmentPage(packageName: String, settings: Settings, changeMod
 
     Box(Modifier.fillMaxSize()) {
         PageFrame(label, onClose) {
-            item(key = "lanes-title") { Heading("このアプリの扱い") }
+            item(key = "lanes-title") { Heading("通知方法") }
             item(key = "lanes") {
                 LaneChoices(mode, whole?.lane) { lane ->
                     saveEditor { it.withRule(EditorRule(whole?.id ?: UUID.randomUUID().toString(), packageName, lane)) }
                     raiseMode(lane)
                 }
             }
-            if (whole == null) item(key = "none") { Note("まだ選んでいません。通知はいつもどおり届きます。") }
+            if (whole == null) item(key = "none") { Note("未設定です。通知は通常どおり届きます。") }
 
             if (whole?.lane == Lane.REPLACE) {
-                item(key = "preview-title") { Heading("言い換えの見本") }
+                item(key = "preview-title") { Heading("プレビュー") }
                 item(key = "preview") { NotificationPreview(preview(config, packageName, label, records.firstOrNull { it.title != null || it.text != null }), config.persona, label) }
             }
 
             val details = config.rules.filter { it.packageName == packageName && it.scopeText() != null }
             if (details.isNotEmpty()) {
-                item(key = "details-title") { Heading("一部の通知の扱い") }
+                item(key = "details-title") { Heading("個別の設定") }
                 groupItems(details, key = { it.id }) { r -> Item(r.lane.label, r.scopeText(), next = true) { detail = r } }
-                item(key = "details-note") { Note("このアプリの扱いより優先します。") }
+                item(key = "details-note") { Note("アプリの通知方法より優先されます。") }
             }
 
-            item(key = "more-title") { Heading("そのほか") }
+            item(key = "more-title") { Heading("その他") }
             item(key = "more") {
                 Group {
-                    Item(Page.History.title, "${records.size} 件。1 件ずつ扱いを決められます", next = true, onClick = onHistory)
-                    Item("元の通知の音", "二重に鳴るときは、開いた画面で消せます", next = true) { openAppNotificationSettings(context, packageName) }
-                    if (whole != null) Item("このアプリの扱いを削除", danger = true) { saveEditor { c -> c.copy(rules = c.rules.filterNot { it.id == whole.id }) } }
+                    Item(Page.History.title, "${records.size} 件", next = true, onClick = onHistory)
+                    Item("アプリの通知設定", "元の通知音などを変更", next = true) { openAppNotificationSettings(context, packageName) }
+                    if (whole != null) Item("設定を削除", danger = true) { saveEditor { c -> c.copy(rules = c.rules.filterNot { it.id == whole.id }) } }
                 }
             }
         }
         detail?.let { rule ->
-            Sheet("一部の通知の扱い", onClose = { detail = null }) {
+            Sheet("個別の設定", onClose = { detail = null }) {
                 Note(rule.scopeText().orEmpty())
                 LaneChoices(mode, rule.lane) { lane ->
                     saveEditor { it.withRule(rule.copy(lane = lane)) }
@@ -173,7 +173,7 @@ internal fun AppTreatmentPage(packageName: String, settings: Settings, changeMod
                     detail = null
                 }
                 Spacer(Modifier.padding(4.dp))
-                Button("この扱いを削除", primary = false, danger = true) {
+                Button("設定を削除", primary = false, danger = true) {
                     saveEditor { c -> c.copy(rules = c.rules.filterNot { it.id == rule.id }) }
                     detail = null
                 }
@@ -201,7 +201,7 @@ internal fun NotificationPreview(rendered: Rendered, persona: PersonaSettings, a
             Column(Modifier.weight(1f)) {
                 Txt("${persona.name} · $app", weight = FontWeight.Bold, maxLines = 1)
                 Txt(rendered.text)
-                rendered.original?.let { Txt("原文: $it", color = colors.sub, maxLines = 3) }
+                rendered.original?.let { Txt("元の通知: $it", color = colors.sub, maxLines = 3) }
             }
         }
     }
@@ -216,7 +216,7 @@ internal fun TreatmentSheet(r: NotifRecord, settings: Settings, changeMode: (Not
     val mode = settings.notifMode
     val chosen = lane
     if (chosen == null) {
-        Sheet("次からの扱い", onClose) { LaneChoices(mode, null) { lane = it } }
+        Sheet("今後の通知方法", onClose) { LaneChoices(mode, null) { lane = it } }
         return
     }
     fun save(rule: EditorRule) {
@@ -225,15 +225,15 @@ internal fun TreatmentSheet(r: NotifRecord, settings: Settings, changeMode: (Not
         onClose()
     }
     val base = EditorRule(id, r.packageName, chosen)
-    Sheet("「${chosen.label}」にする通知", onClose) {
+    Sheet("${chosen.label}の対象", onClose) {
         Group {
-            r.signature?.let { s -> Item("似た通知だけ", s.replace('\n', ' ') + if ('#' in s) "\n# には、どの数字も当てはまります" else "") { save(base.copy(signature = s)) } }
-            r.sender?.let { s -> Item("この相手だけ", s) { save(base.copy(sender = s)) } }
-            r.channel?.let { c -> Item("同じ種類だけ", "アプリが付けた種類の名前: $c") { save(base.copy(channel = c)) } }
+            r.signature?.let { s -> Item("似た通知のみ", s.replace('\n', ' ') + if ('#' in s) "\n# はすべての数字に一致します" else "") { save(base.copy(signature = s)) } }
+            r.sender?.let { s -> Item("この送信者のみ", s) { save(base.copy(sender = s)) } }
+            r.channel?.let { c -> Item("同じ通知カテゴリのみ", c) { save(base.copy(channel = c)) } }
             Item("$app のすべての通知") { save(base) }
         }
         val needed = mode.raisedFor(chosen)
-        if (needed != mode) Note("選ぶと、モードも「${needed.title}」になります。")
+        if (needed != mode) Note("「使用する機能」も「${needed.title}」に変更されます。")
     }
 }
 

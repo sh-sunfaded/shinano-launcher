@@ -58,13 +58,13 @@ private fun PersonaForm(onBack: () -> Unit) {
     var pickingApp by remember { mutableStateOf(false) }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { pictureError = if (AppContainer.personaAvatar.set(uri)) null else "この画像は読み込めませんでした。" }
+        if (uri != null) scope.launch { pictureError = if (AppContainer.personaAvatar.set(uri)) null else "画像を読み込めませんでした。" }
     }
     fun choosePicture() {
         try {
             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         } catch (_: ActivityNotFoundException) {
-            pictureError = "この端末には、画像を選ぶ画面がありません。"
+            pictureError = "画像を選択できるアプリがありません。"
         }
     }
 
@@ -88,39 +88,39 @@ private fun PersonaForm(onBack: () -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         PageFrame(Page.Persona.title, onBack) {
-            item(key = "preview-title") { Heading("言い換えの見本") }
+            item(key = "preview-title") { Heading("プレビュー") }
             item(key = "preview") { NotificationPreview(PersonaText.render("スタミナ", "120 回復しました", "ゲーム", draft, emptyList(), 0), draft, "ゲーム") }
-            item(key = "words-title") { Heading("名前と言葉") }
+            item(key = "words-title") { Heading("プロフィール") }
             item(key = "words") {
                 Group {
                     InputItem("名前", name)
                     InputItem("あなたの呼び方", callsUser, hint = "例: プロデューサー")
-                    InputItem("一言", line)
-                    SwitchItem("原文", "通知を開いたとき、元の文も表示", persona.showOriginal) { on -> saveEditor { it.copy(persona = it.persona.copy(showOriginal = on)) } }
+                    InputItem("冒頭のメッセージ", line)
+                    SwitchItem("元の通知を表示", "通知を展開したときに表示", persona.showOriginal) { on -> saveEditor { it.copy(persona = it.persona.copy(showOriginal = on)) } }
                 }
             }
-            item(key = "words-note") { Note(error ?: "自動で保存します。{app} はアプリの名前に変わります。", if (error == null) colors.sub else colors.danger) }
+            item(key = "words-note") { Note(error ?: "変更は自動的に保存されます。{app} はアプリ名に置き換わります。", if (error == null) colors.sub else colors.danger) }
             item(key = "picture-title") { Heading("画像") }
             item(key = "picture") {
                 Group {
-                    Item(if (image == null) "画像を選ぶ" else "画像を変える", lead = { Avatar(image, draft.name, 40.dp) }, onClick = ::choosePicture)
+                    Item(if (image == null) "画像を選択" else "画像を変更", lead = { Avatar(image, draft.name, 40.dp) }, onClick = ::choosePicture)
                     if (image != null) Item("画像を削除", danger = true) { scope.launch { AppContainer.personaAvatar.clear() } }
                 }
             }
             pictureError?.let { item(key = "picture-error") { Note(it, colors.danger) } }
-            item(key = "home-title") { Heading("ホーム画面") }
+            item(key = "home-title") { Heading("キャラクターのカード") }
             item(key = "home") {
                 Group {
-                    SwitchItem("ペルソナのカード", "時計の下に表示", config.showCard) { on -> saveEditor { it.copy(showCard = on) } }
-                    if (config.showCard) Item("カードから開くもの", config.assistantPackage?.let(label) ?: "履歴") { pickingApp = true }
+                    SwitchItem("ホーム画面に表示", "時計の下に表示", config.showCard) { on -> saveEditor { it.copy(showCard = on) } }
+                    if (config.showCard) Item("タップしたときの動作", config.assistantPackage?.let(label) ?: Page.History.title) { pickingApp = true }
                 }
             }
         }
         if (pickingApp) {
             fun choose(pkg: String?) { pickingApp = false; saveEditor { it.copy(assistantPackage = pkg) } }
-            Sheet("カードから開くもの", onClose = { pickingApp = false }) {
+            Sheet("タップしたときの動作", onClose = { pickingApp = false }) {
                 Group {
-                    Item("履歴", lead = { GlyphCircle(Glyph.History) }) { choose(null) }
+                    Item(Page.History.title, lead = { GlyphCircle(Glyph.History) }) { choose(null) }
                     apps.sortedBy { it.label.lowercase() }.forEach { app -> Item(app.label, lead = { SettingsAppIcon(app.packageName, 40.dp) }) { choose(app.packageName) } }
                 }
             }
@@ -130,7 +130,7 @@ private fun PersonaForm(onBack: () -> Unit) {
 
 /** 保存できない理由。なければ null。 */
 private fun personaError(p: PersonaSettings): String? = when {
-    p.name.isEmpty() -> "名前を入れると保存されます。"
-    !PersonaText.keepsFacts("", "", p.line) -> "一言には、数字とリンクを入れられません。直すと保存されます。"
+    p.name.isEmpty() -> "名前を入力してください。"
+    !PersonaText.keepsFacts("", "", p.line) -> "冒頭のメッセージに、数字とリンクは使用できません。"
     else -> null
 }

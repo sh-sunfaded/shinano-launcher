@@ -119,7 +119,7 @@ data class PolicyChange(val kind: Kind, val title: String, val detail: String) {
     companion object {
         fun between(old: PolicyContent, new: PolicyContent, label: (String) -> String): List<PolicyChange> {
             fun rule(r: PolicyRule) = listOfNotNull(
-                r.lane.label, r.templateId?.let { "使う文: $it" }, r.channel?.let { "種類: $it" }, r.titleContains?.let { "タイトルに「$it」を含む" },
+                r.lane.label, r.templateId?.let { "メッセージ: $it" }, r.channel?.let { "通知カテゴリ: $it" }, r.titleContains?.let { "タイトルに「$it」を含む" },
                 r.textContains?.let { "本文に「$it」を含む" }, "優先度: ${r.priority}".takeIf { _ -> r.priority != 100 }, r.reason,
             ).joinToString("\n")
             fun <T> diff(a: List<T>, b: List<T>, id: (T) -> String, title: (T) -> String, detail: (T) -> String): List<PolicyChange> {
@@ -137,8 +137,8 @@ data class PolicyChange(val kind: Kind, val title: String, val detail: String) {
             val times = mapOf("morning" to "朝", "daytime" to "昼", "night" to "夜")
             fun persona(p: PolicyPersona) = "名前: ${p.name}\n呼び方: ${p.callsUser}" + p.greetings.joinToString("") { "\n${times[it.time] ?: it.time}: ${it.text}" }
             return diff(old.rules, new.rules, { it.id }, { label(it.packageName) }, ::rule) +
-                diff(old.templates, new.templates, { it.id }, { "言い換えの文: ${it.id}" }, { it.variants.joinToString("\n") }) +
-                diff(listOfNotNull(old.persona), listOfNotNull(new.persona), { "persona" }, { "ペルソナ" }, ::persona)
+                diff(old.templates, new.templates, { it.id }, { "メッセージ: ${it.id}" }, { it.variants.joinToString("\n") }) +
+                diff(listOfNotNull(old.persona), listOfNotNull(new.persona), { "persona" }, { "キャラクター" }, ::persona)
         }
     }
 }

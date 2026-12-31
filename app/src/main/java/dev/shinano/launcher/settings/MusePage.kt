@@ -48,11 +48,11 @@ internal fun MusePage(onBack: () -> Unit) {
         val typed = key.text.toString().trim()
         error = when {
             ServerUrl.normalize(url.text.toString()) == null -> "サーバの URL は、https:// から始まる形で入れてください。"
-            !ServerUrl.isValidKey(typed) -> "キーの形が違います。空白や改行が混ざっていないか確かめてください。"
+            !ServerUrl.isValidKey(typed) -> "キーの形式が正しくありません。空白や改行が含まれていないか確認してください。"
             else -> null
         }
         if (error == null) scope.launch {
-            if (sync.connect(url.text.toString(), typed)) AppContainer.launchInApp { sync.sync() } else error = "接続を保存できませんでした。"
+            if (sync.connect(url.text.toString(), typed)) AppContainer.launchInApp { sync.sync() } else error = "接続情報を保存できませんでした。"
         }
     }
 
@@ -61,14 +61,14 @@ internal fun MusePage(onBack: () -> Unit) {
             config.pendingPolicy?.let { p ->
                 val changes = PolicyChange.between(config.policy?.content ?: PolicyContent(), p.content, label)
                 item(key = "pending-title") { Heading("新しい提案") }
-                item(key = "pending") { Group { Item("提案 ${p.version}", p.note.ifBlank { "変わるところ ${changes.size} 件" }) } }
-                item(key = "changes-title") { Heading(if (changes.isEmpty()) "変わるところはありません" else "変わるところ") }
+                item(key = "pending") { Group { Item("提案 ${p.version}", p.note.ifBlank { "変更内容 ${changes.size} 件" }) } }
+                item(key = "changes-title") { Heading(if (changes.isEmpty()) "変更はありません" else "変更内容") }
                 groupItems(changes.withIndex().toList(), key = { "c:${it.index}" }) { (_, c) -> Item("${c.kind.word}: ${c.title}", c.detail) }
                 item(key = "decide") {
                     Box(Modifier.padding(top = 16.dp)) {
                         Column {
-                            Button("この提案を使う") { saveEditor { c -> if (c.pendingPolicy == p) c.approve() else c } }
-                            Button("使わない", primary = false) { saveEditor { c -> if (c.pendingPolicy == p) c.decline() else c } }
+                            Button("適用") { saveEditor { c -> if (c.pendingPolicy == p) c.approve() else c } }
+                            Button("適用しない", primary = false) { saveEditor { c -> if (c.pendingPolicy == p) c.decline() else c } }
                         }
                     }
                 }
@@ -79,50 +79,50 @@ internal fun MusePage(onBack: () -> Unit) {
                 item(key = "fields") {
                     Group {
                         InputItem("サーバの URL", url, hint = "https://")
-                        InputItem("ランチャー用のキー", key, secure = true)
+                        InputItem("ランチャー用キー", key, secure = true)
                     }
                 }
-                item(key = "about") { Note(error ?: "Muse に送るのは、アプリごとの件数だけです。通知の内容と相手の名前は送りません。", if (error == null) colors.sub else colors.danger) }
+                item(key = "about") { Note(error ?: "Muse に送信するのは、アプリごとの通知件数だけです。通知の内容や送信者は送信しません。", if (error == null) colors.sub else colors.danger) }
                 item(key = "connect") { Button("接続", onClick = ::connect) }
             } else {
                 item(key = "status") {
                     Group {
-                        val at = if (status.lastAt > 0) "確認: " + DateTimeFormatter.ofPattern("M月d日 H:mm").format(Instant.ofEpochMilli(status.lastAt).atZone(ZoneId.systemDefault())) + "\n" else ""
-                        Item(if (status.busy) "確認しています" else status.message ?: "接続済み", at + status.url)
-                        Item("提案を確認", accent = true) { if (!status.busy) AppContainer.launchInApp { sync.sync() } }
-                        Item("送る内容", "アプリごとの件数", next = true) { scope.launch { sending = AppContainer.notifEditor.report().toJson(pretty = true) } }
+                        val at = if (status.lastAt > 0) "最終確認: " + DateTimeFormatter.ofPattern("M月d日 H:mm").format(Instant.ofEpochMilli(status.lastAt).atZone(ZoneId.systemDefault())) + "\n" else ""
+                        Item(if (status.busy) "確認中…" else status.message ?: "接続済み", at + status.url)
+                        Item("今すぐ更新", accent = true) { if (!status.busy) AppContainer.launchInApp { sync.sync() } }
+                        Item("送信データ", "アプリごとの通知件数", next = true) { scope.launch { sending = AppContainer.notifEditor.report().toJson(pretty = true) } }
                         Item("接続を解除", danger = true) { confirmDisconnect = true }
                     }
                 }
             }
 
             config.policy?.let { policy ->
-                item(key = "using") { Heading("使用中の提案") }
+                item(key = "using") { Heading("適用中の提案") }
                 item(key = "policy") {
                     Group {
                         Item("提案 ${policy.version}", policy.note.ifBlank { null })
-                        Item(config.previousPolicy?.let { "提案 ${it.version} に戻す" } ?: "使うのをやめる", danger = true) { confirmRollback = true }
+                        Item(config.previousPolicy?.let { "提案 ${it.version} に戻す" } ?: "適用を解除", danger = true) { confirmRollback = true }
                     }
                 }
                 if (policy.content.rules.isNotEmpty()) {
-                    item(key = "rules") { Heading("提案によるアプリの扱い") }
+                    item(key = "rules") { Heading("提案によるアプリの設定") }
                     groupItems(policy.content.rules, key = { "p:${it.id}" }) { r -> Item(label(r.packageName), "${r.lane.label}\n${r.reason}", lead = { SettingsAppIcon(r.packageName, 40.dp) }) }
-                    item(key = "rules-note") { Note("自分で選んだ扱いが優先します。") }
+                    item(key = "rules-note") { Note("自分で変更した設定が優先されます。") }
                 }
             }
         }
 
-        sending?.let { text -> Sheet("送る内容", onClose = { sending = null }) { Txt(text, Modifier.padding(horizontal = 16.dp)) } }
+        sending?.let { text -> Sheet("送信データ", onClose = { sending = null }) { Txt(text, Modifier.padding(horizontal = 16.dp)) } }
         if (confirmRollback) {
             val previous = config.previousPolicy
             ConfirmSheet(
-                previous?.let { "提案 ${it.version} に戻しますか?" } ?: "提案を使うのをやめますか?",
-                (if (previous == null) "自分で選んだ扱いだけを使います。" else "") + "今の提案は、もう届きません。",
-                if (previous == null) "使うのをやめる" else "戻す", onClose = { confirmRollback = false },
+                previous?.let { "提案 ${it.version} に戻しますか?" } ?: "提案の適用を解除しますか?",
+                (if (previous == null) "自分で変更した設定だけが使用されます。" else "") + "現在の提案は、再度受け取れません。",
+                if (previous == null) "適用を解除" else "戻す", onClose = { confirmRollback = false },
             ) { saveEditor { it.rollback() } }
         }
         if (confirmDisconnect) {
-            ConfirmSheet("接続を解除しますか?", "この端末から URL とキーを削除します。使用中の提案は、そのまま使えます。", "接続を解除", onClose = { confirmDisconnect = false }) {
+            ConfirmSheet("接続を解除しますか?", "URL とキーをこの端末から削除します。適用中の提案は引き続き使用されます。", "接続を解除", onClose = { confirmDisconnect = false }) {
                 AppContainer.launchInApp { sync.disconnect() }
             }
         }

@@ -37,17 +37,17 @@ import dev.shinano.launcher.ui.SettingsAppIcon
 internal val NotifMode.title: String
     get() = when (this) {
         NotifMode.OFF -> "オフ"
-        NotifMode.WATCH -> "見るだけ"
-        NotifMode.REWRITE -> "言い換え"
-        NotifMode.FULL -> "言い換えとまとめ"
+        NotifMode.WATCH -> "履歴のみ"
+        NotifMode.REWRITE -> "履歴とキャラクター通知"
+        NotifMode.FULL -> "すべての機能"
     }
 
 private val NotifMode.note: String
     get() = when (this) {
-        NotifMode.OFF -> "何もしません"
-        NotifMode.WATCH -> "履歴に残すだけで、通知は変えません"
-        NotifMode.REWRITE -> "「言い換え」にしたアプリの通知を変えます"
-        NotifMode.FULL -> "「まとめ」と「履歴のみ」も使います"
+        NotifMode.OFF -> "通知の管理を使用しません"
+        NotifMode.WATCH -> "届いた通知を履歴に保存します"
+        NotifMode.REWRITE -> "選択したアプリの通知を、キャラクターのメッセージで表示します"
+        NotifMode.FULL -> "まとめて通知なども使用できます"
     }
 
 private fun canNotify(context: Context) = NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -102,48 +102,48 @@ internal fun EditorPage(settings: Settings, update: UpdateSettings, open: (Page)
             // 案内は、先に直すべきもの 1 つだけ。
             when {
                 mode != NotifMode.OFF && !access -> item(key = "notice") {
-                    Notice("まだ動いていません", "通知へのアクセスを許可してください。開いた画面で「Shinano Launcher」をオンにします。", "許可の画面を開く") { openNotificationAccess(context) }
+                    Notice("通知へのアクセスが必要です", "設定画面で「Shinano Launcher」をオンにしてください。", "設定を開く") { openNotificationAccess(context) }
                 }
                 mode > NotifMode.WATCH && !notifiable -> item(key = "notice") {
-                    Notice("まだ動いていません", "Shinano が通知を出せるように、許可してください。", "許可の画面を開く") {
+                    Notice("通知の許可が必要です", "Shinano Launcher からの通知を許可してください。", "許可する") {
                         startSafely(context, Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName))
                     }
                 }
                 config.pendingPolicy != null -> item(key = "notice") {
-                    Notice("Muse の提案が届いています", "使うと決めるまで、通知の扱いは変わりません。", "提案を見る") { open(Page.Muse) }
+                    Notice("Muse から新しい提案があります", "適用するまで、通知の設定は変わりません。", "提案を確認") { open(Page.Muse) }
                 }
                 idle.isNotEmpty() -> item(key = "notice") {
                     val needed = idle.map { mode.raisedFor(it.lane) }.maxBy { it.ordinal }
-                    Notice("使われていない扱いがあります", "${idle.size} 件の扱いは、モードが「${needed.title}」のときに使われます。", "モードを変える") { changeMode(needed) }
+                    Notice("無効になっている設定があります", "${idle.size} 件の設定を有効にするには、「使用する機能」を「${needed.title}」にしてください。", "変更する") { changeMode(needed) }
                 }
             }
             item(key = "mode") { Group { Item(Page.EditorMode.title, mode.title, lead = { GlyphCircle(Glyph.Mode) }, next = true) { open(Page.EditorMode) } } }
 
-            item(key = "apps-title") { Heading("アプリの扱い") }
+            item(key = "apps-title") { Heading("アプリごとの設定") }
             groupItems(byApp + (ADD to emptyList()), key = { "app:${it.first}" }) { (pkg, rules) ->
                 if (pkg == ADD) {
-                    Item(Page.EditorAdd.title, if (byApp.isEmpty()) "追加するまで、通知はいつもどおり届きます" else null, lead = { GlyphCircle(Glyph.Plus) }, accent = true) { open(Page.EditorAdd) }
+                    Item(Page.EditorAdd.title, if (byApp.isEmpty()) "追加していないアプリの通知は、通常どおり届きます" else null, lead = { GlyphCircle(Glyph.Plus) }, accent = true) { open(Page.EditorAdd) }
                 } else {
                     val whole = config.appRule(pkg)
                     val details = rules.count { it.scopeText() != null }
-                    val value = listOfNotNull(whole?.lane?.label, if (details > 0) "一部の通知 $details 件" else null).joinToString("、")
+                    val value = listOfNotNull(whole?.lane?.label, if (details > 0) "個別の設定 $details 件" else null).joinToString("、")
                     Item(label(pkg), value, lead = { SettingsAppIcon(pkg, 40.dp) }, next = true) { editing = pkg }
                 }
             }
 
             if (suggestions.isNotEmpty()) {
-                item(key = "suggest-title") { Heading("おすすめの扱い") }
+                item(key = "suggest-title") { Heading("おすすめの設定") }
                 groupItems(suggestions, key = { "s:${it.sample.packageName}:${it.sample.signature}" }) { s ->
-                    Item("「${s.lane.label}」にする", "${label(s.sample.packageName)}「${s.sample.title ?: s.sample.text.orEmpty()}」など ${s.count} 件", lead = { SettingsAppIcon(s.sample.packageName, 40.dp) }) { approving = s }
+                    Item(label(s.sample.packageName), "${s.lane.label}に変更\n「${s.sample.title ?: s.sample.text.orEmpty()}」など ${s.count} 件", lead = { SettingsAppIcon(s.sample.packageName, 40.dp) }) { approving = s }
                 }
             }
 
-            item(key = "more-title") { Heading("そのほか") }
+            item(key = "more-title") { Heading("その他") }
             item(key = "more") {
                 val waiting = records.count { it.digest == DigestState.WAITING }
                 val excluded = settings.notifProtectedApps.size + settings.notifProtectedSenders.size
                 Group {
-                    Item(Page.History.title, if (waiting > 0) "まとめ待ち $waiting 件" else "${records.size} 件", lead = { GlyphCircle(Glyph.History) }) { open(Page.History) }
+                    Item(Page.History.title, if (waiting > 0) "未配信 $waiting 件" else "${records.size} 件", lead = { GlyphCircle(Glyph.History) }) { open(Page.History) }
                     Item(Page.Persona.title, config.persona.name, lead = { GlyphCircle(Glyph.Person) }) { open(Page.Persona) }
                     Item(Page.Times.title, config.digestTimes.joinToString("、", transform = DigestSchedule::format), lead = { GlyphCircle(Glyph.Moon) }) { open(Page.Times) }
                     Item(
@@ -168,7 +168,7 @@ internal fun EditorModePage(settings: Settings, update: UpdateSettings, onBack: 
     val changeMode = rememberModeChanger(update)
     PageFrame(Page.EditorMode.title, onBack) {
         item { Group { NotifMode.entries.forEach { m -> RadioItem(m.title, m.note, settings.notifMode == m) { changeMode(m) } } } }
-        item { Note("認証コード、お金、電話、アラーム、予定の通知は、どのモードでもそのまま届きます。") }
+        item { Note("認証コード、金融、電話、アラーム、予定の通知は、常に通常どおり届きます。") }
     }
 }
 

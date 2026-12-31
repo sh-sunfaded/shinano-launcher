@@ -41,20 +41,20 @@ internal typealias UpdateSettings = ((Settings) -> Settings) -> Unit
 
 /** 設定のページ。[title] は、そのページを開く行の名前と必ず同じにする。 */
 internal enum class Page(val title: String, val parent: Page?) {
-    Top("Shinano の設定", null),
+    Top("ホームの設定", null),
     Home("ホーム画面", Top),
     Apps("アプリ一覧と検索", Top),
     Hidden("非表示のアプリ", Apps),
-    Look("見た目", Top),
-    System("端末とバックアップ", Top),
-    Editor("通知の編集長", Top),
-    EditorMode("モード", Editor),
+    Look("デザイン", Top),
+    System("その他", Top),
+    Editor("通知の管理", Top),
+    EditorMode("使用する機能", Editor),
     EditorAdd("アプリを追加", Editor),
-    History("履歴", Editor),
-    Persona("ペルソナ", Editor),
-    Times("まとめと静かな時間", Editor),
-    Excluded("履歴に残さない相手", Editor),
-    Muse("Muse", Editor),
+    History("通知履歴", Editor),
+    Persona("キャラクター", Editor),
+    Times("通知のスケジュール", Editor),
+    Excluded("履歴から除外", Editor),
+    Muse("Muse 連携", Editor),
 }
 
 private val TextToneSetting.title: String
@@ -66,10 +66,10 @@ private val TextToneSetting.title: String
 
 private val IconShape.title: String
     get() = when (this) {
-        IconShape.DEFAULT -> "アプリのまま"
+        IconShape.DEFAULT -> "デフォルト"
         IconShape.CIRCLE -> "丸"
         IconShape.ROUNDED_SQUARE -> "四角"
-        IconShape.DOTS -> "点"
+        IconShape.DOTS -> "ドット"
     }
 
 /** 設定画面の本体。変えた設定はすぐ保存し、ホームにもすぐ反映する。BACK で 1 階層戻り、トップで BACK すると閉じる。 */
@@ -131,16 +131,16 @@ private fun TopPage(settings: Settings, open: (Page) -> Unit, onBack: () -> Unit
     PageFrame(Page.Top.title, onBack) {
         item {
             Group {
-                Link(Page.Editor, if (config.pendingPolicy != null) "Muse の提案が届いています" else settings.notifMode.title, Glyph.Bell)
+                Link(Page.Editor, if (config.pendingPolicy != null) "Muse から新しい提案があります" else settings.notifMode.title, Glyph.Bell)
             }
         }
         item {
             Box(Modifier.padding(top = 16.dp)) {
                 Group {
-                    Link(Page.Home, if (settings.homeNotifications) "通知を表示中" else "通知は表示しない", Glyph.Home)
-                    Link(Page.Apps, if (hidden.isEmpty()) "並び順、検索" else "非表示のアプリ ${hidden.size} 件", Glyph.Apps)
-                    Link(Page.Look, "文字: ${settings.textTone.title}、アイコン: ${settings.iconShape.title}", Glyph.Look)
-                    Link(Page.System, "振動、画面の回転、保存と復元", Glyph.Device)
+                    Link(Page.Home, if (settings.homeNotifications) "通知: オン" else "通知: オフ", Glyph.Home)
+                    Link(Page.Apps, if (hidden.isEmpty()) "並べ替え、検索" else "非表示のアプリ ${hidden.size} 件", Glyph.Apps)
+                    Link(Page.Look, "文字の色: ${settings.textTone.title}、アイコン: ${settings.iconShape.title}", Glyph.Look)
+                    Link(Page.System, "バイブレーション、バックアップなど", Glyph.Device)
                 }
             }
         }
@@ -158,9 +158,9 @@ private fun HomePage(settings: Settings, update: UpdateSettings, onBack: () -> U
                     // オンにしたとき、通知へのアクセスが未許可なら、許可の画面を開く(F10)。
                     if (on && !hasNotificationAccess(context)) openNotificationAccess(context)
                 }
-                SwitchItem("音楽プレーヤー", "再生中だけ表示", settings.mediaPlayer) { on -> update { it.copy(mediaPlayer = on) } }
+                SwitchItem("音楽プレーヤー", "再生中に表示", settings.mediaPlayer) { on -> update { it.copy(mediaPlayer = on) } }
                 SwitchItem("おすすめのアプリ", "よく使うアプリを、お気に入りの下に 1 つ表示", settings.suggestOftenUsed) { on -> update { it.copy(suggestOftenUsed = on) } }
-                SwitchItem("電池の残量", "日付の横に表示", settings.showBattery) { on -> update { it.copy(showBattery = on) } }
+                SwitchItem("バッテリー残量", "日付の横に表示", settings.showBattery) { on -> update { it.copy(showBattery = on) } }
             }
         }
     }
@@ -173,18 +173,18 @@ private fun AppsPage(settings: Settings, update: UpdateSettings, open: (Page) ->
         item { Heading("アプリ一覧") }
         item {
             Group {
-                SwitchItem("よく使う順に並べる", if (settings.sortByUsage) "よく使う順" else "名前の順", settings.sortByUsage) { on -> update { it.copy(sortByUsage = on) } }
+                SwitchItem("使用頻度順に並べ替え", if (settings.sortByUsage) "使用頻度順" else "名前順", settings.sortByUsage) { on -> update { it.copy(sortByUsage = on) } }
                 Item(Page.Hidden.title, if (hidden.isEmpty()) "なし" else "${hidden.size} 件", next = true) { open(Page.Hidden) }
             }
         }
         item { Heading("検索") }
         item {
             Group {
-                SwitchItem("上スワイプで検索", "ホーム画面を上にスワイプして開く", settings.swipeUpSmartSearch) { on -> update { it.copy(swipeUpSmartSearch = on) } }
-                SwitchItem("アプリの候補", "何も入力していないときに表示", settings.smartSuggestions) { on -> update { it.copy(smartSuggestions = on) } }
+                SwitchItem("上にスワイプして検索", "ホーム画面からすばやく検索", settings.swipeUpSmartSearch) { on -> update { it.copy(swipeUpSmartSearch = on) } }
+                SwitchItem("アプリの候補", "検索前におすすめのアプリを表示", settings.smartSuggestions) { on -> update { it.copy(smartSuggestions = on) } }
             }
         }
-        item { Note("検索欄に計算式を入れると、答えが出ます。") }
+        item { Note("検索欄に計算式を入力すると、計算結果が表示されます。") }
     }
 }
 
@@ -196,9 +196,9 @@ private fun HiddenPage(onBack: () -> Unit) {
     val apps by AppContainer.appRepository.apps.collectAsStateWithLifecycle()
     val rows = remember(hidden, apps) { apps.filter { it.packageName in hidden }.sortedBy { it.label.lowercase() } }
     PageFrame(Page.Hidden.title, onBack) {
-        if (rows.isEmpty()) item { Note("非表示のアプリはありません。アプリを長押しすると、非表示にできます。") }
+        if (rows.isEmpty()) item { Note("非表示のアプリはありません。アプリを長押しして非表示にできます。") }
         groupItems(rows, key = { it.packageName }) { app ->
-            Item(app.label, lead = { SettingsAppIcon(app.packageName, 40.dp) }, trail = { TextButton("表示する") { scope.launch { AppContainer.hiddenAppsRepository.unhide(app.packageName) } } })
+            Item(app.label, lead = { SettingsAppIcon(app.packageName, 40.dp) }, trail = { TextButton("再表示") { scope.launch { AppContainer.hiddenAppsRepository.unhide(app.packageName) } } })
         }
     }
 }
@@ -210,9 +210,9 @@ private fun LookPage(settings: Settings, update: UpdateSettings, onBack: () -> U
         Group {
             TextToneSetting.entries.forEach { tone ->
                 val note = when (tone) {
-                    TextToneSetting.Auto -> "壁紙の明るさに合わせる"
+                    TextToneSetting.Auto -> "壁紙に合わせて変更"
                     TextToneSetting.Light -> null
-                    TextToneSetting.Dark -> "明るい壁紙に合う"
+                    TextToneSetting.Dark -> "明るい壁紙におすすめ"
                 }
                 RadioItem(tone.title, note, settings.textTone == tone) { update { it.copy(textTone = tone) } }
             }
@@ -222,7 +222,7 @@ private fun LookPage(settings: Settings, update: UpdateSettings, onBack: () -> U
     item {
         Group {
             IconShape.entries.forEach { shape ->
-                RadioItem(shape.title, if (shape == IconShape.DOTS) "アイコンの代わりに小さな点を表示" else null, settings.iconShape == shape) { update { it.copy(iconShape = shape) } }
+                RadioItem(shape.title, if (shape == IconShape.DOTS) "アイコンの代わりにドットを表示" else null, settings.iconShape == shape) { update { it.copy(iconShape = shape) } }
             }
         }
     }
@@ -240,7 +240,7 @@ private fun SystemPage(settings: Settings, update: UpdateSettings, onBack: () ->
         if (uri != null) scope.launch {
             message = withContext(Dispatchers.IO) {
                 runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(AppContainer.backupManager.create().toByteArray()) } }
-            }.fold(onSuccess = { "保存しました" }, onFailure = { "保存できませんでした" })
+            }.fold(onSuccess = { "バックアップを作成しました" }, onFailure = { "バックアップを作成できませんでした" })
         }
     }
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -250,31 +250,31 @@ private fun SystemPage(settings: Settings, update: UpdateSettings, onBack: () ->
             }
             message = when (AppContainer.backupManager.restore(text)) {
                 is RestoreResult.Restored -> "復元しました"
-                RestoreResult.NotBackup -> "Shinano のバックアップではありません"
-                RestoreResult.TooNew -> "新しい版のバックアップなので、復元できません"
+                RestoreResult.NotBackup -> "Shinano Launcher のバックアップファイルではありません"
+                RestoreResult.TooNew -> "新しいバージョンで作成されたため、復元できません"
             }
         }
     }
 
     Box(Modifier.fillMaxSize()) {
         PageFrame(Page.System.title, onBack) {
-            item { Heading("端末") }
+            item { Heading("操作") }
             item {
                 Group {
-                    SwitchItem("振動", "端末の設定に従って振動", settings.allowHaptics) { on -> update { it.copy(allowHaptics = on) } }
-                    SwitchItem("ホーム画面の回転", if (settings.allowRotation) "端末の向きに合わせる" else "縦のまま", settings.allowRotation) { on -> update { it.copy(allowRotation = on) } }
-                    Item("標準のホームアプリ", next = true) { startSafely(context, Intent(SystemSettings.ACTION_HOME_SETTINGS)) }
+                    SwitchItem("操作時のバイブレーション", "端末の設定に従います", settings.allowHaptics) { on -> update { it.copy(allowHaptics = on) } }
+                    SwitchItem("ホーム画面の自動回転", if (settings.allowRotation) "端末の向きに合わせて回転" else "縦向きに固定", settings.allowRotation) { on -> update { it.copy(allowRotation = on) } }
+                    Item("デフォルトのホームアプリ", next = true) { startSafely(context, Intent(SystemSettings.ACTION_HOME_SETTINGS)) }
                 }
             }
             item { Heading("バックアップ") }
             item {
                 Group {
-                    Item("保存", "お気に入り、設定、通知の扱いなどをファイルに保存") { message = null; create.launch("shinano-backup-${java.time.LocalDate.now()}.json") }
-                    Item("復元", "保存したファイルから戻す") { message = null; confirmRestore = true }
+                    Item("バックアップを作成", "お気に入りや設定をファイルに保存") { message = null; create.launch("shinano-backup-${java.time.LocalDate.now()}.json") }
+                    Item("バックアップから復元", "保存したファイルを選択") { message = null; confirmRestore = true }
                 }
             }
-            item { Note(message ?: "壁紙、ショートカット、ウィジェット、Muse の接続は含まれません。", if (message == null) colors.sub else colors.accent) }
-            item { Heading("このアプリ") }
+            item { Note(message ?: "壁紙、ショートカット、ウィジェット、Muse 連携の接続情報は含まれません。", if (message == null) colors.sub else colors.accent) }
+            item { Heading("アプリについて") }
             item {
                 Group {
                     Item("アプリ情報", "バージョン ${versionName()}", next = true) {
@@ -284,7 +284,7 @@ private fun SystemPage(settings: Settings, update: UpdateSettings, onBack: () ->
             }
         }
         if (confirmRestore) {
-            ConfirmSheet("バックアップから復元しますか?", "今の設定は、ファイルの内容に置き換わります。", "ファイルを選んで復元", onClose = { confirmRestore = false }) {
+            ConfirmSheet("バックアップから復元しますか?", "現在の設定は、バックアップの内容で上書きされます。", "ファイルを選択", onClose = { confirmRestore = false }) {
                 restore.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             }
         }
