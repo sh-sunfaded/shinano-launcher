@@ -371,11 +371,20 @@ private fun NotificationItem(n: NotifSnapshot, status: ReplyStatus?, showReplyBu
                             lineHeight = PopupPlacement.NOTIF_LINE.sp,
                             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
                         ),
-                        maxLines = 2,
+                        maxLines = if (n.isRewritten) 4 else 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 } else {
                     Spacer(Modifier.height(PopupPlacement.NOTIF_LINE.dp))
+                }
+                // 言い換えた通知は、原文も出す(SPEC-M18 第3節)。
+                n.original?.let { original ->
+                    BasicText(
+                        text = "原文: $original",
+                        style = TextStyle(color = SurfaceColors.Faint, fontSize = 13.sp, lineHeight = 19.sp),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (buttons.isNotEmpty()) {

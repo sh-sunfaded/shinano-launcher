@@ -138,7 +138,7 @@ fun FavoriteRow(
                             text = notif.text,
                             style = subStyle(tone).copy(lineHeight = 22.8.sp),
                             // NT2: 通常の通知は 1 行、会話形式は最大 3 行。
-                            maxLines = if (notif.isConversation) 3 else 1,
+                            maxLines = if (notif.isConversation || notif.isRewritten) 3 else 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }

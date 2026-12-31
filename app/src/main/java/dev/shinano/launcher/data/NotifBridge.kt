@@ -15,6 +15,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.os.BundleCompat
+import dev.shinano.launcher.domain.Mirrors
 import dev.shinano.launcher.domain.NotifAction
 import dev.shinano.launcher.domain.NotifRules
 import dev.shinano.launcher.domain.NotifState
@@ -85,6 +86,34 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
     /** NT7: カードの通知 1 件を消す(`cancelNotification`)。消えたことは `onNotificationRemoved` で状態に反映される。 */
     fun dismiss(key: String) { events.trySend(Event.Dismiss(key)) }
 
+    fun isMirror(sbn: StatusBarNotification): Boolean = mirroredPackage(sbn) != null
+
+    private fun mirroredPackage(sbn: StatusBarNotification): String? = Mirrors.originPackage(sbn.packageName, sbn.id, sbn.tag, ownPackage)
+
+    /** ホームで、どのアプリの行に出すか。言い換えた通知は、元のアプリ(SPEC-M18 第3節)。 */
+    private fun rowPackage(sbn: StatusBarNotification): String = mirroredPackage(sbn) ?: sbn.packageName
+
+    /**
+     * 言い換え・まとめで、元の通知を消す。今出ているものが [sbn] と同じときだけ(判定の間に中身が変わった・消えたときは false)。
+     * 子がすべて消えたまとまりの要約も消す。
+     */
+    fun removeIfCurrent(sbn: StatusBarNotification): Boolean {
+        val svc = service ?: return false
+        val current = svc.getActiveNotifications(arrayOf(sbn.key))?.firstOrNull() ?: return false
+        if (current.postTime != sbn.postTime) return false
+        svc.cancelNotification(sbn.key)
+        // 要約の後始末の失敗で、「消せなかった」と取り違えない。
+        runCatching { removeLoneSummary(current.groupKey, except = sbn.key) }
+        return true
+    }
+
+    /** まとまりに要約だけが残っていれば消す。 */
+    fun removeLoneSummary(groupKey: String, except: String? = null) {
+        val svc = service ?: return
+        val rest = svc.activeNotifications.orEmpty().filter { it.groupKey == groupKey && it.key != except }
+        if (rest.all { it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 && it.isClearable }) rest.forEach { svc.cancelNotification(it.key) }
+    }
+
     /** NT7・NT8: そのアプリの通知を、グループの要約も含めてすべて消す(消せないもの = ongoing などは残る)。 */
     fun dismissAll(packageName: String) { events.trySend(Event.DismissAll(packageName)) }
 
@@ -105,7 +134,7 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
     private fun handle(event: Event) {
         when (event) {
             is Event.Post -> _state.value = NotifRules.post(_state.value, event.sbn.toRaw(), ownPackage)
-            is Event.Remove -> _state.value = NotifRules.remove(_state.value, event.sbn.key, event.sbn.packageName)
+            is Event.Remove -> _state.value = NotifRules.remove(_state.value, event.sbn.key, rowPackage(event.sbn))
             is Event.Connected -> {
                 _state.value = NotifRules.replaceAll(event.active.map { it.toRaw() }, ownPackage)
                 _listenerEnabled.value = true
@@ -120,11 +149,11 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
             }
             is Event.Dismiss -> service?.cancelNotification(event.key)
             is Event.DismissAll -> service?.let { svc ->
-                val keys = svc.activeNotifications.orEmpty().filter { it.packageName == event.packageName && it.isClearable }.map { it.key }
+                val keys = svc.activeNotifications.orEmpty().filter { rowPackage(it) == event.packageName && it.isClearable }.map { it.key }
                 if (keys.isNotEmpty()) svc.cancelNotifications(keys.toTypedArray())
             }
             is Event.Opened -> service?.let { svc ->
-                val active = svc.activeNotifications.orEmpty().filter { it.packageName == event.packageName }.map {
+                val active = svc.activeNotifications.orEmpty().filter { rowPackage(it) == event.packageName }.map {
                     OpenedNotifs.Active(
                         key = it.key,
                         groupKey = it.groupKey,
@@ -158,8 +187,8 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
         )
         return RawNotif(
             key = key,
-            packageName = packageName,
-            postedAt = postTime,
+            packageName = rowPackage(this),
+            postedAt = if (isMirror(this) && n.`when` > 0) n.`when` else postTime,
             isGroupSummary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
             isOngoing = n.flags and Notification.FLAG_ONGOING_EVENT != 0,
             title = title,
@@ -169,6 +198,8 @@ class NotifBridge(private val context: Context, scope: CoroutineScope) {
             isConversation = extras.containsKey(Notification.EXTRA_MESSAGES),
             largeIcon = n.getLargeIcon(),
             actions = actionsOf(n),
+            original = extras.getString(PersonaNotifier.EXTRA_ORIGINAL)?.takeIf { isMirror(this) },
+            isRewritten = isMirror(this),
         )
     }
 

@@ -1,184 +1,104 @@
 package dev.shinano.launcher.settings
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings as SystemSettings
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.shinano.launcher.AppContainer
-import dev.shinano.launcher.domain.NotifFormat
+import dev.shinano.launcher.domain.DigestSchedule
+import dev.shinano.launcher.domain.EditorConfig
 import dev.shinano.launcher.domain.NotifMode
-import dev.shinano.launcher.domain.NotifRecord
 import dev.shinano.launcher.domain.Settings
-import kotlinx.coroutines.launch
-import java.time.ZoneId
 
-/**
- * 「通知の編集長」のページ(SPEC-M18 M18): モードの選択、判定の一覧(理由つき)、「この判定は違う」の印、
- * 記録しないアプリ・送信者の指定と解除、全削除。
- */
+/** 「通知の編集長」の入り口(SPEC-M18): モードの選択、各ページへの行、時刻、記録しないアプリ・送信者。 */
 @Composable
-internal fun NotifEditorPage(settings: Settings, update: ((Settings) -> Settings) -> Unit) {
+internal fun NotifEditorPage(settings: Settings, update: ((Settings) -> Settings) -> Unit, open: (EditorPage) -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val editor = AppContainer.notifEditor
-    val changes by editor.changes.collectAsStateWithLifecycle()
-    val apps by AppContainer.appRepository.apps.collectAsStateWithLifecycle()
-    val labels = remember(apps) { apps.associate { it.packageName to it.label } }
-    var records by remember { mutableStateOf<List<NotifRecord>>(emptyList()) }
-    var selected by remember { mutableStateOf<NotifRecord?>(null) }
-    var confirmClear by remember { mutableStateOf(false) }
-    LaunchedEffect(changes) { records = editor.records() }
+    val config by AppContainer.editorConfig.config.collectAsStateWithLifecycle()
+    val label = rememberAppLabels()
+    fun canNotify() = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    fun hasAccess() = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
+    var notifiable by remember { mutableStateOf(canNotify()) }
+    var access by remember { mutableStateOf(hasAccess()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { notifiable = canNotify(); access = hasAccess() }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifiable = canNotify() }
 
-    fun label(packageName: String) = labels[packageName] ?: packageName
+    fun choose(mode: NotifMode) {
+        update { it.copy(notifMode = mode) }
+        if (mode == NotifMode.OFF) return
+        if (!hasAccess()) startSafely(context, Intent(SystemSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        else if (mode != NotifMode.WATCH && !canNotify() && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
 
-    Box(Modifier.fillMaxSize()) {
-        PageScaffold("Notification Editor") {
-            item { SectionTitle("Mode") }
-            item { RadioRow("Off", "Do nothing", settings.notifMode == NotifMode.OFF) { update { it.copy(notifMode = NotifMode.OFF) } } }
+    PageScaffold("Notification Editor") {
+        item { SectionTitle("Mode") }
+        item { RadioRow("Off", "Do nothing", settings.notifMode == NotifMode.OFF) { choose(NotifMode.OFF) } }
+        item { RadioRow("Watch only", "Record a decision for each notification. Nothing is changed", settings.notifMode == NotifMode.WATCH) { choose(NotifMode.WATCH) } }
+        item { RadioRow("Rewrite", "Your persona retells the notifications you chose", settings.notifMode == NotifMode.REWRITE) { choose(NotifMode.REWRITE) } }
+        item { RadioRow("Rewrite and bundle", "Also bundle or silence the ones you chose", settings.notifMode == NotifMode.FULL) { choose(NotifMode.FULL) } }
+        if (settings.notifMode != NotifMode.OFF && !access) {
+            item { NavRow("Allow notification access", "Needed for every mode", icon = false) { startSafely(context, Intent(SystemSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }
+        }
+        if (settings.notifMode > NotifMode.WATCH && !notifiable) {
             item {
-                RadioRow("Watch only", "Record a decision for each notification. Nothing is changed", settings.notifMode == NotifMode.WATCH) {
-                    update { it.copy(notifMode = NotifMode.WATCH) }
-                    if (context.packageName !in NotificationManagerCompat.getEnabledListenerPackages(context)) {
-                        runCatching {
-                            context.startActivity(Intent(SystemSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        }
-                    }
+                NavRow("Allow Shinano to notify", "Until then, the originals are left alone", icon = false) {
+                    startSafely(context, Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName))
                 }
             }
-            if (settings.notifProtectedApps.isNotEmpty() || settings.notifProtectedSenders.isNotEmpty()) {
-                item { SectionTitle("Never recorded (tap to allow again)") }
-                settings.notifProtectedApps.sortedBy { label(it) }.forEach { pkg ->
-                    item(key = "app:$pkg") { NavRow(label(pkg), null, icon = false) { update { it.copy(notifProtectedApps = it.notifProtectedApps - pkg) } } }
-                }
-                settings.notifProtectedSenders.sorted().forEach { key ->
-                    item(key = "sender:$key") {
-                        val pkg = key.substringBefore('\n')
-                        NavRow(key.substringAfter('\n'), label(pkg), icon = false) { update { it.copy(notifProtectedSenders = it.notifProtectedSenders - key) } }
-                    }
+        }
+        item { SectionTitle("Set up") }
+        item { NavRow("Rules", if (config.rules.isEmpty()) "Choose the apps to rewrite" else "${config.rules.size} rules", icon = false) { open(EditorPage.Rules) } }
+        item { NavRow("History", "Every decision, and what was removed", icon = false) { open(EditorPage.History) } }
+        item { NavRow("Persona", config.persona.name, icon = false) { open(EditorPage.Persona) } }
+        item { NavRow("Muse connection", if (config.pendingPolicy != null) "A new policy is waiting for approval" else "Let Muse improve the rules and words", icon = false) { open(EditorPage.Muse) } }
+        item { SectionTitle("Quiet hours and digests") }
+        item { TimesEditor(config) }
+        if (settings.notifProtectedApps.isNotEmpty() || settings.notifProtectedSenders.isNotEmpty()) {
+            item { SectionTitle("Never recorded (tap to allow again)") }
+            settings.notifProtectedApps.sortedBy(label).forEach { pkg ->
+                item(key = "app:$pkg") { NavRow(label(pkg), null, icon = false) { update { it.copy(notifProtectedApps = it.notifProtectedApps - pkg) } } }
+            }
+            settings.notifProtectedSenders.sorted().forEach { key ->
+                item(key = "sender:$key") {
+                    NavRow(key.substringAfter('\n'), label(key.substringBefore('\n')), icon = false) { update { it.copy(notifProtectedSenders = it.notifProtectedSenders - key) } }
                 }
             }
-            item { SectionTitle("Decisions, last 14 days (${records.size})") }
-            if (records.isEmpty()) {
-                item { Note("No decisions yet. Choose Watch only, then wait for notifications.") }
+        }
+    }
+}
+
+@Composable
+private fun TimesEditor(config: EditorConfig) {
+    val digest = rememberTextFieldState(config.digestTimes.joinToString(", ", transform = DigestSchedule::format))
+    val sleep = rememberTextFieldState("${DigestSchedule.format(config.sleepStart)}, ${DigestSchedule.format(config.sleepEnd)}")
+    var message by remember { mutableStateOf<String?>(null) }
+    fun save(transform: (EditorConfig) -> EditorConfig) = AppContainer.launchInApp { AppContainer.editorConfig.update(transform) }
+    androidx.compose.foundation.layout.Column {
+        SwitchRow("Quiet hours", "Persona notifications stay silent", config.sleepOn) { on -> save { it.copy(sleepOn = on) } }
+        InputField("Quiet from, until (24-hour)", sleep)
+        InputField("Digest times (24-hour)", digest)
+        NavRow("Save times", message, icon = false) {
+            val times = DigestSchedule.parse(digest.text.toString())
+            val range = sleep.text.split(',', '、').map { DigestSchedule.parse(it.trim()) }
+            if (times.isNullOrEmpty() || range.size != 2 || range.any { it?.size != 1 }) {
+                message = "Use times like 20:00, 4:00"
             } else {
-                item { NavRow("Delete all records", null, icon = false) { confirmClear = true } }
-                records.forEach { r -> item(key = r.id) { RecordRow(r, label(r.packageName)) { selected = r } } }
+                save { it.copy(digestTimes = times, sleepStart = range[0]!!.single(), sleepEnd = range[1]!!.single()) }
+                message = "Saved"
             }
-        }
-
-        selected?.let { r ->
-            EditorSheet(label(r.packageName), onClose = { selected = null }) {
-                SheetCard("Wrong decision", "Mark it for review", r.wrong) {
-                    scope.launch { editor.setWrong(r.id, !r.wrong) }
-                    selected = r.copy(wrong = !r.wrong)
-                }
-                SheetCard("Never record this app", "Also deletes its records", null) {
-                    selected = null
-                    scope.launch { editor.protectApp(r.packageName) }
-                }
-                r.sender?.let { sender ->
-                    SheetCard("Never record this sender", sender, null) {
-                        selected = null
-                        scope.launch { editor.protectSender(r.packageName, sender) }
-                    }
-                }
-            }
-        }
-        if (confirmClear) {
-            EditorSheet("Delete all records?", onClose = { confirmClear = false }) {
-                SheetCard("Delete", "This cannot be undone", null) {
-                    confirmClear = false
-                    scope.launch { editor.clear() }
-                }
-                SheetCard("Cancel", "Keep the records", null) { confirmClear = false }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Note(text: String) {
-    BasicText(text = text, style = TextStyle(color = SUB, fontSize = 16.sp), modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
-}
-
-@Composable
-private fun RecordRow(r: NotifRecord, app: String, onClick: () -> Unit) {
-    val noIndication = remember { MutableInteractionSource() }
-    val time = remember(r.postedAt) { NotifFormat.postedAt(r.postedAt, System.currentTimeMillis(), ZoneId.systemDefault()) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clickable(interactionSource = noIndication, indication = null, onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 10.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(text = app, style = TextStyle(color = TEXT, fontSize = 17.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            BasicText(text = time, style = TextStyle(color = SUB, fontSize = 13.sp))
-        }
-        val content = listOfNotNull(r.title, r.text).joinToString(" — ").ifEmpty { r.sender ?: "(content not recorded)" }
-        BasicText(text = content, style = TextStyle(color = SUB, fontSize = 14.sp, lineHeight = 19.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        val verdict = buildString {
-            append("Pass · ").append(r.reason.label)
-            r.candidate?.let { append(" · could be: ").append(it.label) }
-            if (r.wrong) append(" · marked wrong")
-        }
-        BasicText(text = verdict, style = TextStyle(color = ACCENT, fontSize = 13.sp))
-    }
-}
-
-@Composable
-private fun EditorSheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
-    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    BackHandler(onBack = onClose)
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).pointerInput(Unit) { detectTapGestures { onClose() } })
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                .background(BG)
-                .pointerInput(Unit) { detectTapGestures { } }
-                .padding(start = 32.dp, end = 32.dp, top = 28.dp, bottom = navInset + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            BasicText(text = title, style = TextStyle(color = TEXT, fontSize = 24.sp, fontWeight = FontWeight.Medium), modifier = Modifier.padding(bottom = 12.dp))
-            content()
         }
     }
 }

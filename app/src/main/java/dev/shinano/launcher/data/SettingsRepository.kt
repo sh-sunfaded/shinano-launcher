@@ -11,7 +11,9 @@ import dev.shinano.launcher.domain.SettingsCodec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.io.IOException
@@ -23,10 +25,14 @@ class SettingsRepository(context: Context, scope: CoroutineScope) {
     }
     private val key = stringPreferencesKey("settings_json")
 
-    val settings: StateFlow<Settings> = store.data
+    private val saved: Flow<Settings> = store.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
         .map { SettingsCodec.decode(it[key]) }
-        .stateIn(scope, SharingStarted.Eagerly, Settings())
+
+    val settings: StateFlow<Settings> = saved.stateIn(scope, SharingStarted.Eagerly, Settings())
+
+    /** 保存されている値(起動の直後でも、読み込みを待つ)。 */
+    suspend fun read(): Settings = saved.first()
 
     suspend fun update(transform: (Settings) -> Settings) {
         store.edit { prefs -> prefs[key] = SettingsCodec.encode(transform(SettingsCodec.decode(prefs[key]))) }

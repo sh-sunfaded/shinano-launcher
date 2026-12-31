@@ -23,12 +23,17 @@ class SettingsActivity : ComponentActivity() {
         )
         setContent {
             LauncherTheme {
-                SettingsHost(onExit = { finish() })
+                SettingsHost(openHistory = intent.getBooleanExtra(EXTRA_HISTORY, false), onExit = { finish() })
             }
         }
     }
 
     companion object {
+        private const val EXTRA_HISTORY = "history"
+
+        /** 通知履歴を直接開く(ダイジェスト通知から)。 */
+        fun historyIntent(context: Context): Intent = Intent(context, SettingsActivity::class.java).putExtra(EXTRA_HISTORY, true)
+
         fun start(context: Context) {
             context.startActivity(Intent(context, SettingsActivity::class.java))
         }

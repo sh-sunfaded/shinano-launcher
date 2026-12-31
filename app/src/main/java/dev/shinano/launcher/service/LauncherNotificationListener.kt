@@ -17,8 +17,9 @@ class LauncherNotificationListener : NotificationListenerService() {
         AppContainer.notifEditor.post(sbn, importance)
     }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+    override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
         AppContainer.notifBridge.remove(sbn)
+        AppContainer.notifEditor.removed(sbn, reason)
     }
 
     override fun onListenerConnected() {
@@ -29,6 +30,7 @@ class LauncherNotificationListener : NotificationListenerService() {
             emptyList()
         }
         AppContainer.notifBridge.connected(this, active)
+        AppContainer.notifEditor.connected()
     }
 
     override fun onListenerDisconnected() {
