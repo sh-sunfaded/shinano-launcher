@@ -23,7 +23,9 @@ import kotlinx.coroutines.delay
 class PersonaNotifier(private val context: Context, private val avatar: PersonaAvatar) {
     enum class ChannelId(val id: String, val title: String, val importance: Int, val muted: Boolean = false) {
         URGENT("persona_urgent", "重要な通知", NotificationManager.IMPORTANCE_HIGH),
-        NORMAL("persona_normal", "通常の通知", NotificationManager.IMPORTANCE_DEFAULT),
+
+        /** ポップアップは HIGH でしか出ない。元の通知はすぐ消えるので、代わりにこちらが出す。 */
+        NORMAL("persona_popup", "通常の通知", NotificationManager.IMPORTANCE_HIGH),
         DIGEST("persona_digest", "まとめて通知", NotificationManager.IMPORTANCE_LOW),
 
         /** おやすみ時間とサイレントモードの間。音と振動だけを切り、並びは普通の通知と同じにする(元の通知は消えているため)。 */
@@ -133,8 +135,8 @@ class PersonaNotifier(private val context: Context, private val avatar: PersonaA
         /** 併記する原文(ホームのカードで使う)。 */
         const val EXTRA_ORIGINAL = "dev.shinano.launcher.original"
 
-        /** 以前の「サイレント通知」(MIN と LOW)。重要度はアプリから上げられないので、ID を変えて作り直した。 */
-        internal val OLD_CHANNEL_IDS = listOf("persona_silent", "persona_quiet")
+        /** 以前の「サイレント通知」(MIN と LOW)と「通常の通知」(DEFAULT)。重要度はアプリから上げられないので、ID を変えて作り直した。 */
+        internal val OLD_CHANNEL_IDS = listOf("persona_silent", "persona_quiet", "persona_normal")
         private const val EXTRA_STAMP = "dev.shinano.launcher.stamp"
         private const val DIGEST_ID = 2
         private const val MAX_ACTIONS = 3

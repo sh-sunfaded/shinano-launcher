@@ -34,7 +34,7 @@ internal fun TimesPage(onBack: () -> Unit) {
         item(key = "quiet") { Heading("おやすみ時間") }
         item(key = "quiet-group") {
             Group {
-                SwitchItem("おやすみ時間", "指定した時間帯は通知音を鳴らしません", config.sleepOn) { on -> saveEditor { it.copy(sleepOn = on) } }
+                SwitchItem("おやすみ時間", "通知音とポップアップをオフにします", config.sleepOn) { on -> saveEditor { it.copy(sleepOn = on) } }
                 if (config.sleepOn) {
                     Item("開始時刻", DigestSchedule.format(config.sleepStart)) { pick(config.sleepStart) { t -> saveEditor { it.copy(sleepStart = t) } } }
                     Item("終了時刻", DigestSchedule.format(config.sleepEnd)) { pick(config.sleepEnd) { t -> saveEditor { it.copy(sleepEnd = t) } } }
