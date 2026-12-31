@@ -252,6 +252,14 @@ class EditorActionsTest {
     }
 
     @Test
+    fun `report leaves out names the server would refuse`() {
+        val records = listOf("android", "com.example.game", "jp.co.example_app.v2").map { pkg ->
+            Records.create(facts(pkg = pkg), Verdict(Lane.PASS, Reason.DEFAULT), "k", null, 0).copy(createdAt = 1_000)
+        }
+        assertEquals(listOf("com.example.game", "jp.co.example_app.v2"), EditorReport.create(records, EditorConfig(), 1_000).apps.map { it.packageName })
+    }
+
+    @Test
     fun `choosing a lane raises the mode only as far as needed`() {
         NotifMode.entries.forEach { mode ->
             assertEquals(mode, mode.raisedFor(Lane.PASS))
