@@ -6,10 +6,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import dev.shinano.launcher.MainActivity
 import dev.shinano.launcher.R
 import dev.shinano.launcher.domain.Mirrors
@@ -107,10 +112,28 @@ class PersonaNotifier(private val context: Context, private val avatar: PersonaA
 
     private fun mirror(rendered: Rendered, label: String, persona: PersonaSettings, channel: ChannelId): Notification.Builder =
         base(persona, channel)
-            .setContentText(rendered.text)
-            .setStyle(Notification.BigTextStyle().bigText(rendered.expanded))
+            .setContentText(rendered.summary)
+            .setStyle(Notification.BigTextStyle().bigText(expanded(rendered)))
             .setSubText(label)
-            .addExtras(Bundle().apply { putString(EXTRA_ORIGINAL, rendered.original) })
+            .addExtras(Bundle().apply { putString(EXTRA_LINES, rendered.lines); putString(EXTRA_ORIGINAL, rendered.original) })
+
+    /** 展開したときの本文(要望書 9.2)。件名は太字、併記する原文は少し小さくする。 */
+    private fun expanded(rendered: Rendered): CharSequence {
+        val m = rendered.message ?: return SpannableStringBuilder(rendered.text).apply {
+            rendered.original?.let { append("\n").append("元の通知: $it", RelativeSizeSpan(0.9f), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        }
+        return SpannableStringBuilder().apply {
+            if (m.line.isNotEmpty()) append(m.line)
+            if (m.title.isNotEmpty()) {
+                if (isNotEmpty()) append("\n")
+                append(m.title, StyleSpan(Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            if (m.body.isNotEmpty()) {
+                if (isNotEmpty()) append("\n")
+                append(m.body)
+            }
+        }
+    }
 
     /** アイコンは元アプリの資源を指すことがあるので持ち込まない(返信の入力はそのまま持つ)。 */
     private fun copy(a: Notification.Action): Notification.Action =
@@ -134,6 +157,9 @@ class PersonaNotifier(private val context: Context, private val avatar: PersonaA
     }
 
     companion object {
+        /** ホームの行とカードに出す文。 */
+        const val EXTRA_LINES = "dev.shinano.launcher.lines"
+
         /** 併記する原文(ホームのカードで使う)。 */
         const val EXTRA_ORIGINAL = "dev.shinano.launcher.original"
 
