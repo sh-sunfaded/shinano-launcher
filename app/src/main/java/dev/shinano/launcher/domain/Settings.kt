@@ -6,6 +6,9 @@ import kotlinx.serialization.json.Json
 /** アイコンの形(SPEC-v0.2 ST3)。`DEFAULT` はアプリのアイコンそのまま、`DOTS` はアイコンの代わりに小さな点。 */
 enum class IconShape { DEFAULT, CIRCLE, ROUNDED_SQUARE, DOTS }
 
+/** 通知の編集長のモード(SPEC-M18 5.1)。言い換え・まとめは、作った段階で足す。 */
+enum class NotifMode { OFF, WATCH }
+
 /**
  * 設定の値(SPEC-v0.2 5.9 ST2〜ST4)。既定値は仕様のとおり。反映は即時(`SettingsRepository` の Flow を各画面が読む)。
  *
@@ -18,6 +21,9 @@ enum class IconShape { DEFAULT, CIRCLE, ROUNDED_SQUARE, DOTS }
  * @property showBattery `Show Battery Percentage`。日付の右隣に残量を出す(HM3)
  * @property allowRotation `Allow Home Screen Rotation`。OFF のときは縦固定
  * @property allowHaptics `Allow Haptic Feedback`。OFF のときは、Shinano 自身の振動を出さない
+ * @property notifMode 通知の編集長のモード(SPEC-M18)
+ * @property notifProtectedApps 編集長が記録しないアプリ
+ * @property notifProtectedSenders 編集長が記録しない会話の相手(「package\n送信者」)
  */
 @Serializable
 data class Settings(
@@ -32,6 +38,9 @@ data class Settings(
     val allowRotation: Boolean = false,
     val allowHaptics: Boolean = true,
     val textTone: TextToneSetting = TextToneSetting.Auto,
+    val notifMode: NotifMode = NotifMode.OFF,
+    val notifProtectedApps: Set<String> = emptySet(),
+    val notifProtectedSenders: Set<String> = emptySet(),
 )
 
 /** 設定の保存形式: 版番号つきの JSON。壊れていたら既定値として読む。未知のキー・未知の形は無視して既定値にする。 */

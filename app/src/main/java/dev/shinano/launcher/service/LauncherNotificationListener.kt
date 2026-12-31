@@ -12,6 +12,9 @@ import dev.shinano.launcher.AppContainer
 class LauncherNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         AppContainer.notifBridge.post(sbn)
+        val ranking = Ranking()
+        val importance = if (currentRanking?.getRanking(sbn.key, ranking) == true) ranking.importance else null
+        AppContainer.notifEditor.post(sbn, importance)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {

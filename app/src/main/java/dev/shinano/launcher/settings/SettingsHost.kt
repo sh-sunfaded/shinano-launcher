@@ -73,6 +73,7 @@ private enum class Page(val title: String) {
     Look("Look"),
     Advanced("Advanced"),
     HideApps("Hide Apps"),
+    NotifEditor("Notification Editor"),
 }
 
 /**
@@ -127,7 +128,7 @@ fun SettingsHost(onExit: () -> Unit) {
         when {
             smartSearchOpen -> smartSearchOpen = false
             backupOpen -> backupOpen = false
-            page == Page.HideApps -> pageName = Page.Productivity.name
+            page == Page.HideApps || page == Page.NotifEditor -> pageName = Page.Productivity.name
             page != Page.Top -> pageName = Page.Top.name
             else -> onExit()
         }
@@ -156,6 +157,7 @@ fun SettingsHost(onExit: () -> Unit) {
                     }
                 }
                 item { SwitchRow("Media Player", "Show a player when music is playing", settings.mediaPlayer) { on -> update { it.copy(mediaPlayer = on) } } }
+                item { NavRow("Notification Editor", "Sort out which notifications matter", icon = false) { pageName = Page.NotifEditor.name } }
                 item { SectionTitle("App Organization") }
                 item { NavRow("Hide Apps", "Bring back apps you have hidden", icon = false) { pageName = Page.HideApps.name } }
                 item { SwitchRow("Suggest Often-Used Apps", "Add one suggestion below your favorites", settings.suggestOftenUsed) { on -> update { it.copy(suggestOftenUsed = on) } } }
@@ -188,6 +190,7 @@ fun SettingsHost(onExit: () -> Unit) {
                 }
             }
             Page.HideApps -> HideAppsPage()
+            Page.NotifEditor -> NotifEditorPage(settings, ::update)
         }
 
         if (backupOpen) {
@@ -211,7 +214,7 @@ fun SettingsHost(onExit: () -> Unit) {
 
 /** 見出しつきのページ: 大きな見出し(中央)が、スクロールすると小さな角丸の帯になって上に固定される。 */
 @Composable
-private fun PageScaffold(
+internal fun PageScaffold(
     title: String,
     topSpace: androidx.compose.ui.unit.Dp = 96.dp,
     subtitle: String? = null,
@@ -255,7 +258,7 @@ private fun PageScaffold(
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     BasicText(
         text = text,
         style = TextStyle(color = SUB, fontSize = 14.sp, fontWeight = FontWeight.Medium),
@@ -300,7 +303,7 @@ private fun SettingRow(
 }
 
 @Composable
-private fun NavRow(title: String, subtitle: String?, icon: Boolean = true, onClick: () -> Unit) =
+internal fun NavRow(title: String, subtitle: String?, icon: Boolean = true, onClick: () -> Unit) =
     SettingRow(title, subtitle, icon, onClick)
 
 @Composable
@@ -308,7 +311,7 @@ private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChan
     SettingRow(title, subtitle, icon = false, onClick = { onChange(!checked) }) { Switch(checked) }
 
 @Composable
-private fun RadioRow(title: String, subtitle: String?, selected: Boolean, onSelect: () -> Unit) =
+internal fun RadioRow(title: String, subtitle: String?, selected: Boolean, onSelect: () -> Unit) =
     SettingRow(title, subtitle, icon = false, onClick = onSelect) {
         Canvas(Modifier.size(24.dp)) {
             drawCircle(if (selected) ACCENT else SUB, radius = size.width * 0.45f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
@@ -393,7 +396,7 @@ private fun BackupSheet(message: String?, onCreate: () -> Unit, onRestore: () ->
 }
 
 @Composable
-private fun SheetCard(title: String, subtitle: String, checked: Boolean?, onClick: (() -> Unit)?) {
+internal fun SheetCard(title: String, subtitle: String, checked: Boolean?, onClick: (() -> Unit)?) {
     val noIndication = remember { MutableInteractionSource() }
     Row(
         Modifier
@@ -474,9 +477,9 @@ private fun versionName(): String {
 /** 読み込むバックアップの上限(普通は数十 KB。壊れた・無関係な大きなファイルを読まないため)。 */
 private const val MAX_BACKUP_BYTES = 32 * 1024 * 1024
 
-private val BG = Color(0xFF0A122A)
+internal val BG = Color(0xFF0A122A)
 private val CARD = Color(0xFF222D47)
-private val TEXT = Color(0xFFEAF0FF)
-private val SUB = Color(0xFF9AA8CC)
-private val ACCENT = Color(0xFFA9B6FF)
+internal val TEXT = Color(0xFFEAF0FF)
+internal val SUB = Color(0xFF9AA8CC)
+internal val ACCENT = Color(0xFFA9B6FF)
 private val TRACK_OFF = Color(0xFF39425E)
