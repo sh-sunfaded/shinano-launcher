@@ -45,6 +45,13 @@ export JAVA_HOME=~/.local/share/JetBrains/Toolbox/apps/android-studio/jbr
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
+NixOS など Nix を使う環境では、`flake.nix` で JDK・Android SDK・`adb` がそろいます(x86_64 Linux。使うと Android SDK の利用規約に同意したことになります)。
+
+```sh
+nix develop
+./gradlew :app:assembleRelease
+```
+
 - release の署名: ルートに `keystore.properties`(Git 管理外。`storeFile` / `storePassword` / `keyAlias` / `keyPassword`)があればそれで署名し、なければ debug 署名になります。
 - ホームとして使うには、端末の設定で既定のホームアプリに選びます(`adb shell cmd role add-role-holder android.app.role.HOME dev.shinano.launcher` でも切り替えられます)。
 - 通知の表示・メディアプレイヤーには、設定の「通知アクセス」の許可が必要です(画面の案内から開けます)。
