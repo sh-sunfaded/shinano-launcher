@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 以下のバックアップから外すもの。allowBackup="false" なので、今は何も写されない。設定が変わっても漏れないための二重の備え。 -->
+<full-backup-content>
+    <exclude domain="database" path="captures.db" />
+    <exclude domain="database" path="captures.db-journal" />
+    <exclude domain="database" path="captures.db-wal" />
+    <exclude domain="database" path="captures.db-shm" />
+    <exclude domain="database" path="notif_editor.db" />
+    <exclude domain="database" path="notif_editor.db-journal" />
+    <exclude domain="database" path="notif_editor.db-wal" />
+    <exclude domain="database" path="notif_editor.db-shm" />
+    <exclude domain="sharedpref" path="muse_connection.xml" />
+</full-backup-content>

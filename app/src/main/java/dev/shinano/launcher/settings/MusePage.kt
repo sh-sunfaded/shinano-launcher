@@ -34,6 +34,8 @@ internal fun MusePage(onBack: () -> Unit) {
     val sync = AppContainer.museSync
     val status by sync.status.collectAsStateWithLifecycle()
     val config by AppContainer.editorConfig.config.collectAsStateWithLifecycle()
+    val settings by AppContainer.settingsRepository.settings.collectAsStateWithLifecycle()
+    val unsent by AppContainer.memos.count.collectAsStateWithLifecycle()
     val label = rememberAppLabels()
     val url = rememberTextFieldState()
     // キーは、画面の保存状態(端末に書かれることがある)に入れない。
@@ -41,6 +43,7 @@ internal fun MusePage(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf<String?>(null) }
     var confirmRollback by remember { mutableStateOf(false) }
+    var confirmDeleteMemos by remember { mutableStateOf(false) }
     var confirmDisconnect by remember { mutableStateOf(false) }
     LaunchedEffect(status.url) { if (status.url != null) key.clearText() }
 
@@ -82,7 +85,7 @@ internal fun MusePage(onBack: () -> Unit) {
                         InputItem("ランチャー用キー", key, secure = true)
                     }
                 }
-                item(key = "about") { Note(error ?: "Muse に送信するのは、アプリごとの通知件数だけです。通知の内容や送信者は送信しません。", if (error == null) colors.sub else colors.danger) }
+                item(key = "about") { Note(error ?: "Muse に送信するのは、アプリごとの通知件数と、「メモ」をオンにしたときに保存したメモだけです。通知の内容や送信者は送信しません。", if (error == null) colors.sub else colors.danger) }
                 item(key = "connect") { Button("接続", onClick = ::connect) }
             } else {
                 item(key = "status") {
@@ -92,6 +95,25 @@ internal fun MusePage(onBack: () -> Unit) {
                         Item("今すぐ更新", accent = true) { if (!status.busy) AppContainer.launchInApp { sync.sync() } }
                         Item("送信データ", "アプリごとの通知件数", next = true) { scope.launch { sending = AppContainer.notifEditor.report().toJson(pretty = true) } }
                         Item("接続を解除", danger = true) { confirmDisconnect = true }
+                    }
+                }
+            }
+
+            // 切断したあとも、残っているメモは消せるようにする。
+            if (status.url != null || unsent > 0) {
+                item(key = "memo-title") { Heading("メモ") }
+                item(key = "memo") {
+                    Group {
+                        if (status.url != null) {
+                            SwitchItem("検索画面からメモを送信", "検索画面に入力した文を保存して、Muse に送信します", settings.museMemo) { on ->
+                                AppContainer.launchInApp { AppContainer.settingsRepository.update { it.copy(museMemo = on) } }
+                            }
+                        }
+                        if (unsent > 0) {
+                            Item("未送信のメモ", listOfNotNull("$unsent 件", status.memoError.takeIf { settings.museMemo }).joinToString("\n"))
+                            if (status.url != null && settings.museMemo) Item("今すぐ送信", accent = true) { AppContainer.launchInApp { sync.sendMemos() } }
+                            Item("未送信のメモを削除", danger = true) { confirmDeleteMemos = true }
+                        }
                     }
                 }
             }
@@ -121,8 +143,13 @@ internal fun MusePage(onBack: () -> Unit) {
                 if (previous == null) "適用を解除" else "戻す", onClose = { confirmRollback = false },
             ) { saveEditor { it.rollback() } }
         }
+        if (confirmDeleteMemos) {
+            ConfirmSheet("未送信のメモを削除しますか?", "$unsent 件のメモを、送信せずにこの端末から削除します。元に戻せません。", "削除", onClose = { confirmDeleteMemos = false }) {
+                AppContainer.launchInApp { sync.discardMemos() }
+            }
+        }
         if (confirmDisconnect) {
-            ConfirmSheet("接続を解除しますか?", "URL とキーをこの端末から削除します。適用中の提案は引き続き使用されます。", "接続を解除", onClose = { confirmDisconnect = false }) {
+            ConfirmSheet("接続を解除しますか?", "URL とキーをこの端末から削除します。適用中の提案は引き続き使用されます。" + if (unsent > 0) "未送信のメモは端末に残ります。" else "", "接続を解除", onClose = { confirmDisconnect = false }) {
                 AppContainer.launchInApp { sync.disconnect() }
             }
         }

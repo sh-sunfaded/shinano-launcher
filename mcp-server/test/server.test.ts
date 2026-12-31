@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -80,7 +81,7 @@ test("keys are required and not interchangeable", async () => {
 test("a proposal reaches the launcher, with an ETag, and survives a restart", async () => {
   assert.equal((await launcher("/v1/policy")).status, 204);
   await muse(async (call, client) => {
-    assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), ["get_policy", "get_reports", "list_policy_versions", "propose_policy"]);
+    assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), ["ack_captures", "get_captures", "get_policy", "get_reports", "list_policy_versions", "propose_policy"]);
     assert.equal(JSON.parse((await call("get_policy")).text).version, 0);
     assert.equal(JSON.parse((await call("propose_policy", proposal)).text).version, 1);
   });
@@ -159,4 +160,106 @@ test("reports cannot carry notification text, and errors do not echo it", async 
 test("broken and oversized bodies are refused", async () => {
   assert.equal((await launcher("/v1/reports", { method: "POST", body: "{" })).status, 400);
   assert.equal((await launcher("/v1/reports", { method: "POST", body: "x".repeat(600 * 1024) })).status, 413);
+});
+
+const memo = (text: string, id: string = randomUUID()) => ({ id, text, created_at: 1_798_700_000_000 });
+const postMemos = (captures: unknown, token = tokens.launcher) => launcher("/v1/captures", { method: "POST", body: JSON.stringify({ captures }) }, token);
+const accepted = async (res: Response) => ((await res.json()) as { accepted: string[] }).accepted;
+
+test("memos: resending is harmless, and sorting takes them off the list", async () => {
+  const [a, b] = [memo("牛乳を買う"), memo("1 行目\n2 行目")];
+  assert.deepEqual(await accepted(await postMemos([a])), [a.id]);
+  // もう届いているものも accepted に入る(端末は、入っているものだけを消すため)。同じ id が 1 回の中で重なってもよい。
+  assert.deepEqual(await accepted(await postMemos([a, b, b])), [a.id, b.id]);
+  await muse(async (call) => {
+    const list = JSON.parse((await call("get_captures")).text);
+    assert.equal(list.waiting, 2);
+    assert.deepEqual(list.captures.map((c: { text: string }) => c.text), [a.text, b.text]);
+    assert.equal(list.captures[0].created_at, new Date(a.created_at).toISOString());
+    assert.equal(JSON.parse((await call("get_captures", { limit: 1 })).text).captures.length, 1);
+    const other = randomUUID();
+    const ack = { items: [{ id: a.id, disposition: "task" }, { id: other, disposition: "note" }] };
+    assert.deepEqual(JSON.parse((await call("ack_captures", ack)).text), { acked: [a.id], unknown: [other] });
+    assert.deepEqual(JSON.parse((await call("ack_captures", ack)).text).acked, [a.id]);
+    assert.ok((await call("ack_captures", { items: [{ id: b.id, disposition: "delete" }] })).error);
+    assert.deepEqual(await accepted(await postMemos([a])), [a.id]);
+    assert.deepEqual(JSON.parse((await call("get_captures")).text).captures.map((c: { id: string }) => c.id), [b.id]);
+  });
+});
+
+test("memos: the launcher can only add, and Muse can only read and sort", async () => {
+  assert.equal((await fetch(`${base}/v1/captures`, { method: "POST", body: "{}" })).status, 401);
+  assert.equal((await postMemos([memo("x")], tokens.muse)).status, 401);
+  assert.equal((await launcher("/v1/captures")).status, 404);
+});
+
+test("memos: bad input is refused without repeating it", async () => {
+  const secret = "ひみつの本文";
+  for (const bad of [
+    [{ ...memo("x"), [secret]: 1 }],
+    [memo(secret, "not-a-uuid")],
+    [memo(secret + "あ".repeat(2000))],
+    [memo(" \n")],
+    [memo("")],
+    [{ ...memo(secret), created_at: "2026-12-31T00:00:00Z" }],
+    [{ ...memo(secret), created_at: 1.5 }],
+    Array.from({ length: 31 }, () => memo(secret)),
+    [],
+  ]) {
+    const res = await postMemos(bad);
+    assert.equal(res.status, 422);
+    assert.ok(!(await res.text()).includes(secret));
+  }
+  assert.equal((await postMemos([memo("あ".repeat(2000))])).status, 200);
+});
+
+test("memos: a broken file is not quoted in the log", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  await writeFile(join(dir, "captures.json"), "ひみつの本文");
+  assert.equal((await postMemos([memo("x")])).status, 500);
+  assert.equal(log.mock.callCount(), 1);
+  assert.ok(!JSON.stringify(log.mock.calls[0]?.arguments).includes("ひみつ"));
+});
+
+test("memos: simultaneous writes keep everything, in a private file", async () => {
+  const memos = Array.from({ length: 40 }, (_, i) => memo(`${i}`));
+  await Promise.all(memos.map((m) => postMemos([m])));
+  const file = join(dir, "captures.json");
+  const saved = JSON.parse(await readFile(file, "utf8")) as { items: { id: string }[] };
+  assert.deepEqual(saved.items.map((c) => c.id).sort(), memos.map((m) => m.id).sort());
+  assert.equal((await stat(file)).mode & 0o777, 0o600);
+  assert.ok(!(await readdir(dir)).some((n) => n.endsWith(".tmp")));
+});
+
+test("memos: expiry, and a late resend does not bring one back", async () => {
+  const day = 24 * 60 * 60 * 1000;
+  let now = 1_798_700_000_000;
+  const store = await Store.open(dir, () => now);
+  const raw = () => readFile(join(dir, "captures.json"), "utf8");
+  const [done, left] = [memo("処理したメモ"), memo("残したメモ")];
+  await store.addCaptures([done, left]);
+  await store.ackCaptures([{ id: done.id, disposition: "note" }]);
+
+  now += 7 * day - 1;
+  await store.waitingCaptures(1);
+  assert.ok((await raw()).includes(done.text));
+  now += 1;
+  // 集計が届くだけでも、期限の切れた本文は消える。
+  await store.addReport({ ...report, schema_version: 1, rejected: [] });
+  assert.ok(!(await raw()).includes(done.text));
+  assert.deepEqual(await store.addCaptures([done]), [done.id]);
+  assert.ok(!(await raw()).includes(done.text));
+
+  now += 23 * day - 1;
+  assert.equal((await store.waitingCaptures(9)).waiting, 1);
+  now += 1;
+  assert.equal((await store.waitingCaptures(9)).waiting, 0);
+  assert.ok(!(await raw()).includes(left.text));
+  assert.deepEqual((await store.ackCaptures([{ id: left.id, disposition: "note" }])).unknown, [left.id]);
+
+  // id だけの記録は、消してから 30 日で消える。
+  assert.ok((await raw()).includes(done.id));
+  now += 7 * day;
+  await store.waitingCaptures(1);
+  assert.ok(!(await raw()).includes(done.id) && (await raw()).includes(left.id));
 });

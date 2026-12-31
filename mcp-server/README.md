@@ -1,16 +1,16 @@
 # Shinano MCP サーバ
 
-Shinano Launcher の「通知の管理」と Muse をつなぐ小さなサーバ。仕様は `docs/SPEC-M18.md` の第9節。
+Shinano Launcher の「通知の管理」とメモを、Muse とつなぐ小さなサーバ。仕様は `docs/SPEC-M18.md` の第9節と `docs/SPEC-M26.md`。
 ランチャーは、「ホームの設定」→「通知の管理」→「Muse 連携」 に、このサーバの URL と `LAUNCHER_TOKEN` を入れるとつながる。
 
 | 口 | 使う側 | キー |
 |---|---|---|
 | `/mcp`(MCP Streamable HTTP) | Muse | `MUSE_TOKEN` |
-| `GET /v1/policy`・`POST /v1/reports` | ランチャー | `LAUNCHER_TOKEN` |
+| `GET /v1/policy`・`POST /v1/reports`・`POST /v1/captures` | ランチャー | `LAUNCHER_TOKEN` |
 | `GET /health` | 死活の確認 | なし |
 
-MCP の道具: `get_reports`(集計)、`get_policy`・`list_policy_versions`(方針)、`propose_policy`(改訂案の登録)。
-登録しただけでは何も変わらない。適用は、ランチャーの画面で本人が承認してから。
+MCP の道具: `get_reports`(集計)、`get_policy`・`list_policy_versions`(方針)、`propose_policy`(改訂案の登録)、`get_captures`・`ack_captures`(メモの読み取りと、仕分けの記録)。
+方針は、登録しただけでは何も変わらない。適用は、ランチャーの画面で本人が承認してから。
 
 ## 手元で動かす
 
@@ -38,6 +38,7 @@ cd mcp-server
 3. 最後に、Muse に設定する URL と、キーを表示するコマンドが出る。
 
 - 更新するときも同じコマンド。キーとデータはそのまま残る。
+- メモは、仕分けてから 7 日、仕分けないまま 30 日で消える。写しが残らないよう、バケットの「削除(復元可能)」はオフにする(方針と集計も、消すと戻せない)。
 - 使わない間は 0 台になる。最初の 1 回の応答は少し遅い。
 - `allUsers` を禁止する組織のポリシーがあると、公開の段階で失敗する。
 - やめるとき: `gcloud run services delete shinano-mcp --region=asia-northeast1`。データを消すには、バケット `<プロジェクトID>-shinano-mcp` も消す。
