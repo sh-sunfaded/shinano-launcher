@@ -172,6 +172,9 @@ data class EditorReport(
         const val PERIOD_DAYS = 7
         private val prettyJson = Json { prettyPrint = true }
 
+        /** サーバが受け付ける識別名(`mcp-server/src/schema.ts` と同じ)。端末本体の `android` はドットがなく、1 件でも混ざると集計全体が 422 で断られる。 */
+        private val packageFormat = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")
+
         /** 金融・認証のアプリは、名前も送らない。 */
         fun create(records: List<NotifRecord>, config: EditorConfig, now: Long): EditorReport = EditorReport(
             schemaVersion = PolicyCheck.SCHEMA_VERSION,
@@ -180,7 +183,7 @@ data class EditorReport(
             appliedVersion = config.policy?.version,
             rejected = config.declined.map { Rejection(it.key, it.value) },
             apps = records
-                .filter { it.reason != Reason.PROTECTED_APP && it.createdAt >= now - PERIOD_DAYS * 24L * 60 * 60 * 1000 }
+                .filter { it.reason != Reason.PROTECTED_APP && packageFormat.matches(it.packageName) && it.createdAt >= now - PERIOD_DAYS * 24L * 60 * 60 * 1000 }
                 .groupBy { it.packageName }.toSortedMap().entries.take(1000).map { (pkg, list) ->
                     App(
                         pkg, list.size, list.count { it.wrong },
