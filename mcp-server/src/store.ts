@@ -1,7 +1,27 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { SCHEMA_VERSION, type Capture, type Disposition, type Policy, type PolicyContent, type Report, type StoredCapture, type StoredReport } from "./schema.ts";
+import {
+  EXPRESSIONS,
+  PACK_SCHEMA_VERSION,
+  SCHEMA_VERSION,
+  type Briefing,
+  type Capture,
+  type DialoguePack,
+  type Disposition,
+  type ExpressionKey,
+  type PackManifest,
+  type PackProposal,
+  type PersonaEvents,
+  type Policy,
+  type PolicyContent,
+  type Report,
+  type StoredBriefing,
+  type StoredCapture,
+  type StoredPack,
+  type StoredPersonaEvents,
+  type StoredReport,
+} from "./schema.ts";
 
 export class VersionConflict extends Error {
   readonly current: number;
@@ -12,6 +32,8 @@ export class VersionConflict extends Error {
 }
 
 const MAX_REPORTS = 100;
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const MAX_PNG_BYTES = 1_500_000;
 
 const DAY = 24 * 60 * 60 * 1000;
 /** メモの保持期限: 処理済みは処理から、未処理は受け取りから数える。消したあとは、id だけをしばらく覚えておく。 */
@@ -25,9 +47,11 @@ interface Captures {
   tombstones: { id: string; deleted_at: number }[];
 }
 
+const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
+
 /**
- * 方針・集計・メモの保管(JSON ファイル)。方針は版ごとに 1 ファイルで、過去の版は消さない。
- * 1 つのプロセスだけが使う前提で、書き込みは順番に行う。
+ * 方針・集計・メモ・台詞パック・ブリーフィングの保管(JSON / PNG ファイル)。
+ * 方針とパックは版ごとに分離し、過去の版は消さない。1 つのプロセスだけが使う前提で、書き込みは順番に行う。
  */
 export class Store {
   readonly #dir: string;
@@ -41,6 +65,7 @@ export class Store {
 
   static async open(dir: string, now: () => number = Date.now): Promise<Store> {
     await mkdir(join(dir, "policies"), { recursive: true });
+    await mkdir(join(dir, "packs"), { recursive: true });
     return new Store(dir, now);
   }
 
@@ -63,7 +88,7 @@ export class Store {
         schema_version: SCHEMA_VERSION,
         version: latest + 1,
         generated_at: new Date().toISOString(),
-        content_hash: createHash("sha256").update(JSON.stringify(content)).digest("hex"),
+        content_hash: sha256(JSON.stringify(content)),
         note,
         content,
       };
@@ -83,6 +108,116 @@ export class Store {
       await this.#write("reports.json", all.slice(0, MAX_REPORTS));
       // 集計は 1 時間に 1 回ほど届くので、メモを使わない間も、期限の切れたものがここで消える。
       await this.#captures(() => undefined);
+    });
+  }
+
+  // ---- ミニ咲季 台詞パック + 表情素材(ENG-15 / ENG-17) ----
+
+  async packVersions(): Promise<number[]> {
+    const names = await readdir(join(this.#dir, "packs"));
+    return names.flatMap((n) => /^(\d+)$/.exec(n)?.[1] ?? []).map(Number).sort((a, b) => b - a);
+  }
+
+  async pack(version?: number): Promise<StoredPack | null> {
+    const v = version ?? (await this.packVersions())[0];
+    if (v === undefined) return null;
+    const pack = await this.#read<DialoguePack>(join("packs", String(v), "pack.json"));
+    const manifest = await this.#read<PackManifest>(join("packs", String(v), "manifest.json"));
+    return pack && manifest ? { pack, manifest } : null;
+  }
+
+  async packExpression(name: ExpressionKey, version?: number): Promise<{ bytes: Buffer; sha256: string } | null> {
+    const v = version ?? (await this.packVersions())[0];
+    if (v === undefined) return null;
+    try {
+      const bytes = await readFile(join(this.#dir, "packs", String(v), "expressions", `${name}.png`));
+      return { bytes, sha256: sha256(bytes) };
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw e;
+    }
+  }
+
+  addPack(proposal: PackProposal, note: string, baseVersion: number): Promise<StoredPack> {
+    return this.#serial(async () => {
+      const latest = (await this.packVersions())[0] ?? 0;
+      if (baseVersion !== latest) throw new VersionConflict(latest);
+      const version = latest + 1;
+      const versionDir = join(this.#dir, "packs", String(version));
+      const exprDir = join(versionDir, "expressions");
+
+      const decodedExpressions = new Map<ExpressionKey, Buffer>();
+      if (proposal.expressions) {
+        for (const key of EXPRESSIONS) {
+          const b64 = proposal.expressions[key];
+          if (!b64) continue;
+          const buf = Buffer.from(b64, "base64");
+          if (buf.length > MAX_PNG_BYTES || buf.length < PNG_SIGNATURE.length || !buf.subarray(0, 8).equals(PNG_SIGNATURE)) {
+            throw new Error(`expression ${key} is not a valid PNG`);
+          }
+          decodedExpressions.set(key, buf);
+        }
+      }
+
+      const pack: DialoguePack = {
+        schema: PACK_SCHEMA_VERSION,
+        version,
+        note,
+        slots: proposal.slots,
+      };
+      const packJson = JSON.stringify(pack);
+      const expressionHashes: Partial<Record<ExpressionKey, string>> = {};
+      for (const [key, buf] of decodedExpressions) expressionHashes[key] = sha256(buf);
+
+      const manifest: PackManifest = {
+        schema: PACK_SCHEMA_VERSION,
+        version,
+        pack_sha256: sha256(packJson),
+        expressions: expressionHashes,
+      };
+
+      await mkdir(exprDir, { recursive: true });
+      for (const [key, buf] of decodedExpressions) {
+        const target = join(exprDir, `${key}.png`);
+        await writeFile(`${target}.tmp`, buf, { mode: 0o600 });
+        await rename(`${target}.tmp`, target);
+      }
+      await this.#writeRaw(join("packs", String(version), "pack.json"), packJson);
+      await this.#write(join("packs", String(version), "manifest.json"), manifest);
+      return { pack, manifest };
+    });
+  }
+
+  // ---- ミニ咲季 イベント集計(ENG-15) ----
+
+  async personaEvents(limit = MAX_REPORTS): Promise<StoredPersonaEvents[]> {
+    return ((await this.#read<StoredPersonaEvents[]>("persona_events.json")) ?? []).slice(0, limit);
+  }
+
+  addPersonaEvents(events: PersonaEvents): Promise<void> {
+    return this.#serial(async () => {
+      const all = [{ ...events, received_at: new Date().toISOString() }, ...(await this.personaEvents())];
+      await this.#write("persona_events.json", all.slice(0, MAX_REPORTS));
+    });
+  }
+
+  // ---- 今日の勝負どころ・復習カード同期(ENG-12 / ENG-16) ----
+
+  async briefing(): Promise<StoredBriefing | null> {
+    return this.#read<StoredBriefing>("briefing.json");
+  }
+
+  setBriefing(data: Briefing): Promise<StoredBriefing> {
+    return this.#serial(async () => {
+      const prev = await this.briefing();
+      const stored: StoredBriefing = {
+        ...data,
+        version: (prev?.version ?? 0) + 1,
+        updated_at: new Date().toISOString(),
+        content_hash: sha256(JSON.stringify(data)),
+      };
+      await this.#write("briefing.json", stored);
+      return stored;
     });
   }
 
@@ -158,8 +293,12 @@ export class Store {
 
   /** 途中で落ちても壊れたファイルが残らないよう、別名で書いてから置き換える。 */
   async #write(name: string, value: unknown): Promise<void> {
+    await this.#writeRaw(name, JSON.stringify(value));
+  }
+
+  async #writeRaw(name: string, text: string): Promise<void> {
     const path = join(this.#dir, name);
-    await writeFile(`${path}.tmp`, JSON.stringify(value), { mode: 0o600 });
+    await writeFile(`${path}.tmp`, text, { mode: 0o600 });
     await rename(`${path}.tmp`, path);
   }
 

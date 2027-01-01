@@ -443,7 +443,10 @@ class HomeViewModel : ViewModel() {
     /** ホーム・全アプリ一覧の行のタップ起動。起動したときは、全アプリ一覧を閉じてホームに戻る(DR1)。使用頻度を数える。 */
     fun launch(packageName: String): Boolean {
         val launched = apps.launch(packageName)
-        if (launched) viewModelScope.launch { usage.record(packageName, UsageChannel.HOME) }
+        if (launched) {
+            viewModelScope.launch { usage.record(packageName, UsageChannel.HOME) }
+            AppContainer.miniSaki.onAppLaunched(packageName)
+        }
         applyNav { it.closeAll() }
         return launched
     }
@@ -590,6 +593,7 @@ class HomeViewModel : ViewModel() {
         notifs.refreshEnabled()
         AppContainer.notifEditor.refreshCard()
         AppContainer.miniPersona.refresh()
+        AppContainer.miniSaki.onHomeResumed()
     }
 
     /** ペルソナカード(M23)を押したときに開くアプリを開く。選んでいない・開けないときは false。 */

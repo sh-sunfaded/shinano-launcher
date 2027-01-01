@@ -32,14 +32,21 @@
 
 ## 3. 道具
 
-カスタムコネクタ「shinano-launcher」に、4 つの道具があります。
+カスタムコネクタ「shinano-launcher」に、以下の道具があります。
 
 | 道具 | 使いみち |
 |---|---|
-| `get_reports` | スマホからの集計を、新しい順に読む(`limit` は 1〜100、既定 7) |
+| `get_reports` | スマホからの通知集計を、新しい順に読む(`limit` は 1〜100、既定 7) |
 | `get_policy` | 登録済みの最新の方針を読む。`version` を指定すると過去の版 |
-| `list_policy_versions` | 版番号の一覧 |
+| `list_policy_versions` | 方針の版番号の一覧 |
 | `propose_policy` | 新しい方針を登録する。承認待ちになる |
+| `get_captures` | スマホから届いた未仕分けのメモを古い順に読む |
+| `ack_captures` | 仕分け済みのメモに区分(`task` / `linear` / `memory_draft` / `note` / `discard`)を付ける |
+| `get_pack` | ミニ咲季の最新(または指定版)の台詞パック(`mini_saki_pack_v1`)と SHA-256 マニフェストを読む |
+| `list_pack_versions` | 台詞パックの版番号の一覧 |
+| `propose_pack` | 新しい台詞パック(13 スロット×各 8 本以上)と任意の表情 PNG(base64)を登録する。スマホで差分承認後に適用 |
+| `get_persona_events` | ミニ咲季のイベント集計(件数・種別・誤検知 wrong 印・ストリーク・適用中パック版)を読む |
+| `get_briefing` / `set_briefing` | 今日の勝負どころ(最大 3 件)・週の勝負・復習カードを確認・更新する |
 
 ## 4. 進め方
 

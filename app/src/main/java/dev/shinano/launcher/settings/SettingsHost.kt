@@ -55,6 +55,7 @@ internal enum class Page(val title: String, val parent: Page?) {
     Times("通知のスケジュール", Editor),
     Excluded("履歴から除外", Editor),
     Muse("Muse 連携", Editor),
+    MiniSaki("ミニ咲季", Top),
 }
 
 private val TextToneSetting.title: String
@@ -117,6 +118,7 @@ fun SettingsHost(historyRequests: Int, onExit: () -> Unit) {
             Page.Times -> TimesPage(::back)
             Page.Excluded -> ExcludedPage(settings, ::update, ::back)
             Page.Muse -> MusePage(::back)
+            Page.MiniSaki -> MiniSakiPage(::back)
         }
     }
 }
@@ -125,12 +127,24 @@ fun SettingsHost(historyRequests: Int, onExit: () -> Unit) {
 private fun TopPage(settings: Settings, open: (Page) -> Unit, onBack: () -> Unit) {
     val hidden by AppContainer.hiddenAppsRepository.hidden.collectAsStateWithLifecycle()
     val config by AppContainer.editorConfig.config.collectAsStateWithLifecycle()
+    val miniCfg by AppContainer.miniSakiConfig.config.collectAsStateWithLifecycle()
+    val miniUi by AppContainer.miniSaki.uiState.collectAsStateWithLifecycle()
     @Composable
     fun Link(page: Page, value: String, glyph: Glyph) = Item(page.title, value, lead = { GlyphCircle(glyph) }) { open(page) }
 
     PageFrame(Page.Top.title, onBack) {
         item {
             Group {
+                Link(
+                    Page.MiniSaki,
+                    when {
+                        miniUi.safeMode -> "セーフモードで停止中"
+                        miniUi.hasPendingPack -> "新しい台詞パックの提案があります"
+                        miniCfg.enabled -> "稼働中 · ${miniUi.focusPhase.label}"
+                        else -> "オフ"
+                    },
+                    Glyph.Muse,
+                )
                 Link(Page.Editor, if (config.pendingPolicy != null) "Muse から新しい提案があります" else settings.notifMode.title, Glyph.Bell)
             }
         }

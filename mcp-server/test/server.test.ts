@@ -81,7 +81,23 @@ test("keys are required and not interchangeable", async () => {
 test("a proposal reaches the launcher, with an ETag, and survives a restart", async () => {
   assert.equal((await launcher("/v1/policy")).status, 204);
   await muse(async (call, client) => {
-    assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), ["ack_captures", "get_captures", "get_policy", "get_reports", "list_policy_versions", "propose_policy"]);
+    assert.deepEqual(
+      (await client.listTools()).tools.map((t) => t.name).sort(),
+      [
+        "ack_captures",
+        "get_briefing",
+        "get_captures",
+        "get_pack",
+        "get_persona_events",
+        "get_policy",
+        "get_reports",
+        "list_pack_versions",
+        "list_policy_versions",
+        "propose_pack",
+        "propose_policy",
+        "set_briefing",
+      ],
+    );
     assert.equal(JSON.parse((await call("get_policy")).text).version, 0);
     assert.equal(JSON.parse((await call("propose_policy", proposal)).text).version, 1);
   });
@@ -262,4 +278,123 @@ test("memos: expiry, and a late resend does not bring one back", async () => {
   now += 7 * day;
   await store.waitingCaptures(1);
   assert.ok(!(await raw()).includes(done.id) && (await raw()).includes(left.id));
+});
+
+// ---- ミニ咲季 台詞パック(ENG-15 / ENG-17)・イベント集計・ブリーフィング ----
+
+const SLOTS = [
+  "wake_up", "morning", "noon", "afternoon", "evening", "sleep", "charging",
+  "notif_pile", "focus", "praise", "gentle_scold", "depart", "homecoming",
+] as const;
+
+function validSlots() {
+  return Object.fromEntries(
+    SLOTS.map((slot) => [
+      slot,
+      Array.from({ length: 8 }, (_, i) => ({
+        id: `${slot}_${i + 1}`,
+        text: `${slot} の台詞 ${i + 1} よ！`,
+        expression: "normal",
+        weight: 10,
+        cooldown_minutes: 60,
+      })),
+    ]),
+  );
+}
+
+// 最小の有効 PNG ヘッダ付きダミーバイト列
+const TINY_PNG_B64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52]).toString("base64");
+
+test("mini-saki pack: proposal with expressions reaches launcher with ETag and sha256", async () => {
+  assert.equal((await launcher("/v1/pack")).status, 204);
+  await muse(async (call) => {
+    const res = await call("propose_pack", {
+      base_version: 0,
+      note: "台詞パック v1 提案",
+      slots: validSlots(),
+      expressions: { normal: TINY_PNG_B64, victory: TINY_PNG_B64 },
+    });
+    assert.ok(!res.error, res.text);
+    const parsed = JSON.parse(res.text);
+    assert.equal(parsed.version, 1);
+    assert.deepEqual(parsed.expressions.sort(), ["normal", "victory"]);
+    assert.deepEqual(JSON.parse((await call("list_pack_versions")).text), [1]);
+  });
+
+  const res = await launcher("/v1/pack");
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { pack: { schema: string; version: number }; manifest: { pack_sha256: string; expressions: Record<string, string> } };
+  assert.equal(body.pack.schema, "mini_saki_pack_v1");
+  assert.equal(body.pack.version, 1);
+  assert.ok(body.manifest.expressions.normal);
+  assert.equal((await launcher("/v1/pack", { headers: { "if-none-match": res.headers.get("etag")! } })).status, 304);
+
+  const pngRes = await launcher("/v1/pack/expressions/normal?version=1");
+  assert.equal(pngRes.status, 200);
+  assert.equal(pngRes.headers.get("content-type"), "image/png");
+  assert.equal(pngRes.headers.get("x-content-sha256"), body.manifest.expressions.normal);
+  assert.equal((await launcher("/v1/pack/expressions/unknown")).status, 404);
+});
+
+test("mini-saki pack: rejects fewer than 8 lines, URLs, invalid PNG, and stale base_version", async () => {
+  await muse(async (call) => {
+    const badSlots = validSlots();
+    badSlots.wake_up = badSlots.wake_up!.slice(0, 7);
+    assert.ok((await call("propose_pack", { base_version: 0, note: "不足", slots: badSlots })).error);
+
+    const urlSlots = validSlots();
+    urlSlots.morning![0]!.text = "見て https://example.com";
+    assert.ok((await call("propose_pack", { base_version: 0, note: "URL", slots: urlSlots })).error);
+
+    const notPng = Buffer.from("not a png file at all").toString("base64");
+    assert.ok((await call("propose_pack", { base_version: 0, note: "bad png", slots: validSlots(), expressions: { normal: notPng } })).error);
+
+    assert.ok(!(await call("propose_pack", { base_version: 0, note: "ok", slots: validSlots() })).error);
+    assert.ok((await call("propose_pack", { base_version: 0, note: "stale", slots: validSlots() })).error);
+  });
+});
+
+test("mini-saki persona events accept counts only and reject PII without echoing", async () => {
+  const validEvents = {
+    schema_version: 1,
+    generated_at: "2027-01-01T00:00:00Z",
+    period_days: 7,
+    applied_pack_version: 1,
+    rejected_packs: [],
+    counts: { WAKE_UP: 5, HOMECOMING: 4 },
+    wrong_counts: { HOMECOMING: 1 },
+    streaks: { early_wake: 3 },
+    focus_completed: 6,
+  };
+  assert.equal((await launcher("/v1/persona-events", { method: "POST", body: JSON.stringify(validEvents) })).status, 204);
+
+  const secret = "緯度35.6812 秘密メッセージ";
+  const bad = await launcher("/v1/persona-events", { method: "POST", body: JSON.stringify({ ...validEvents, location: secret }) });
+  assert.equal(bad.status, 422);
+  assert.ok(!(await bad.text()).includes("35.6812"));
+
+  await muse(async (call) => {
+    const list = JSON.parse((await call("get_persona_events")).text);
+    assert.equal(list.length, 1);
+    assert.equal(list[0].counts.WAKE_UP, 5);
+    assert.equal(list[0].streaks.early_wake, 3);
+  });
+});
+
+test("mini-saki briefing syncs focus goals and review cards with ETag", async () => {
+  assert.equal((await launcher("/v1/briefing")).status, 204);
+  await muse(async (call) => {
+    const res = await call("set_briefing", {
+      focus_goals: [{ id: "g1", title: "設計レビューを終わらせる" }],
+      weekly_challenge: "7時前起床を5日達成",
+      review_cards: [{ id: "r1", front: "HTTP 304 の意味", back: "Not Modified" }],
+    });
+    assert.ok(!res.error, res.text);
+  });
+  const res = await launcher("/v1/briefing");
+  assert.equal(res.status, 200);
+  const b = (await res.json()) as { focus_goals: { title: string }[]; review_cards: { id: string }[] };
+  assert.equal(b.focus_goals[0]?.title, "設計レビューを終わらせる");
+  assert.equal(b.review_cards[0]?.id, "r1");
+  assert.equal((await launcher("/v1/briefing", { headers: { "if-none-match": res.headers.get("etag")! } })).status, 304);
 });

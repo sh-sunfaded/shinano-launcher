@@ -13,6 +13,15 @@ import dev.shinano.launcher.domain.LimitedRead
 import dev.shinano.launcher.domain.PolicyCheck
 import dev.shinano.launcher.domain.PolicyResult
 import dev.shinano.launcher.domain.ServerUrl
+import dev.shinano.launcher.minisaki.data.MiniSakiRuntime
+import dev.shinano.launcher.minisaki.domain.DialoguePackValidator
+import dev.shinano.launcher.minisaki.domain.FocusGoal
+import dev.shinano.launcher.minisaki.domain.PackManifest
+import dev.shinano.launcher.minisaki.domain.ReviewCard
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +51,7 @@ class MuseSync(
     private val memos: CaptureStore,
     private val memosEnabled: suspend () -> Boolean,
     private val scope: CoroutineScope,
+    private val miniSaki: MiniSakiRuntime? = null,
 ) {
     /**
      * @property url 未設定なら null
@@ -169,13 +179,97 @@ class MuseSync(
             post(body)
             if (responseCode != 204) throw failure(responseCode)
         }
-        return request("$url/v1/policy", key) {
+        val policyMsg = request("$url/v1/policy", key) {
             prefs.getString(ETAG, null)?.let { setRequestProperty("If-None-Match", it) }
             when (responseCode) {
                 200 -> receive(inputStream.use { LimitedRead.readAtMost(it, PolicyCheck.MAX_BYTES) }?.decodeToString(), getHeaderField("ETag"))
                 204 -> "接続済み。提案はまだありません"
                 304 -> "接続済み。新しい提案はありません"
                 else -> throw failure(responseCode)
+            }
+        }
+        // ミニ咲季が有効なら、イベント集計・台詞パック・ブリーフィングも同期する(古いサーバの 404 は無視して後方互換を維持)。
+        val ms = miniSaki
+        if (ms != null && ms.uiState.value.enabled) {
+            runCatching { exchangeMiniSaki(url, key, ms) }
+                .onFailure { Log.w(TAG, "mini-saki sync skipped: ${it.javaClass.simpleName}") }
+        }
+        return policyMsg
+    }
+
+    @Serializable
+    private data class BriefingPayload(
+        @SerialName("focus_goals") val focusGoals: List<BriefingGoal> = emptyList(),
+        @SerialName("weekly_challenge") val weeklyChallenge: String = "",
+        @SerialName("review_cards") val reviewCards: List<BriefingCard> = emptyList(),
+    )
+
+    @Serializable
+    private data class BriefingGoal(val id: String, val title: String)
+
+    @Serializable
+    private data class BriefingCard(val id: String, val front: String, val back: String)
+
+    private val syncJson = Json { ignoreUnknownKeys = true }
+
+    private suspend fun exchangeMiniSaki(url: String, key: String, runtime: MiniSakiRuntime) {
+        // 1. イベント集計(件数と種別のみ)を送信
+        val eventReport = runtime.buildEventReport().toJson().toByteArray()
+        request("$url/v1/persona-events", key) {
+            post(eventReport)
+            if (responseCode != 204 && responseCode != 404) throw failure(responseCode)
+        }
+
+        // 2. 台詞パック + マニフェスト + 表情 PNG を取得(差分承認の pending へ置く)
+        val packPayload = request("$url/v1/pack", key) {
+            prefs.getString(PACK_ETAG, null)?.let { setRequestProperty("If-None-Match", it) }
+            when (responseCode) {
+                200 -> inputStream.use { LimitedRead.readAtMost(it, DialoguePackValidator.MAX_PACK_BYTES * 2) }?.decodeToString() to getHeaderField("ETag")
+                204, 304, 404 -> null
+                else -> throw failure(responseCode)
+            }
+        }
+        if (packPayload != null && packPayload.first != null) {
+            val root = runCatching { syncJson.parseToJsonElement(packPayload.first!!) as JsonObject }.getOrNull()
+            val packElem = root?.get("pack")
+            val manifestElem = root?.get("manifest")
+            if (packElem != null && manifestElem != null) {
+                val packStr = packElem.toString()
+                val manifestStr = manifestElem.toString()
+                val manifest = runCatching { syncJson.decodeFromString(PackManifest.serializer(), manifestStr) }.getOrNull()
+                val exprBytes = LinkedHashMap<String, ByteArray>()
+                if (manifest != null) {
+                    for (exprKey in manifest.expressions.keys) {
+                        if (exprKey !in DialoguePackValidator.allowedExpressions) continue
+                        val png = request("$url/v1/pack/expressions/$exprKey?version=${manifest.version}", key) {
+                            if (responseCode == 200) inputStream.use { LimitedRead.readAtMost(it, MAX_EXPR_BYTES) } else null
+                        }
+                        if (png != null) exprBytes[exprKey] = png
+                    }
+                }
+                runtime.receivePackProposal(packStr, manifestStr, exprBytes)
+                prefs.edit { putString(PACK_ETAG, packPayload.second) }
+            }
+        }
+
+        // 3. 今日の勝負どころ・復習カードを取得
+        val briefingPayload = request("$url/v1/briefing", key) {
+            prefs.getString(BRIEFING_ETAG, null)?.let { setRequestProperty("If-None-Match", it) }
+            when (responseCode) {
+                200 -> inputStream.use { LimitedRead.readAtMost(it, MAX_RESPONSE) }?.decodeToString() to getHeaderField("ETag")
+                204, 304, 404 -> null
+                else -> throw failure(responseCode)
+            }
+        }
+        if (briefingPayload != null && briefingPayload.first != null) {
+            val parsed = runCatching { syncJson.decodeFromString(BriefingPayload.serializer(), briefingPayload.first!!) }.getOrNull()
+            if (parsed != null) {
+                runtime.applySyncedBriefing(
+                    focusGoals = parsed.focusGoals.map { FocusGoal(it.id, it.title) },
+                    weeklyChallenge = parsed.weeklyChallenge,
+                    cards = parsed.reviewCards.map { ReviewCard(it.id, it.front, it.back) },
+                )
+                prefs.edit { putString(BRIEFING_ETAG, briefingPayload.second) }
             }
         }
     }
@@ -261,11 +355,14 @@ class MuseSync(
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val TIMEOUT_MS = 15_000
         const val MAX_RESPONSE = 64 * 1024
+        const val MAX_EXPR_BYTES = 2 * 1024 * 1024
         const val INTERVAL_MS = 60L * 60 * 1000
         const val URL_KEY = "url"
         const val KEY = "key"
         const val IV = "iv"
         const val ETAG = "etag"
+        const val PACK_ETAG = "pack_etag"
+        const val BRIEFING_ETAG = "briefing_etag"
         const val LAST = "last_at"
         const val MESSAGE = "message"
     }
