@@ -22,6 +22,10 @@ import dev.shinano.launcher.data.FavoritesRepository
 import dev.shinano.launcher.data.UsageRepository
 import dev.shinano.launcher.domain.Captures
 import dev.shinano.launcher.minisaki.autonomy.ActionLogEntry
+import dev.shinano.launcher.minisaki.autonomy.ApprovalBundler
+import dev.shinano.launcher.minisaki.autonomy.ApprovalDecisionPayload
+import dev.shinano.launcher.minisaki.autonomy.ApprovalQueueItem
+import dev.shinano.launcher.minisaki.autonomy.ApprovalQueueStore
 import dev.shinano.launcher.minisaki.autonomy.AutonomyLevel
 import dev.shinano.launcher.minisaki.autonomy.AutonomyStateStore
 import dev.shinano.launcher.minisaki.autonomy.BatteryBudgetState
@@ -127,6 +131,7 @@ class MiniSakiRuntime(
     val playbookStore: PlaybookStore,
     val autonomyStore: AutonomyStateStore,
     val measurementStore: MeasurementStore,
+    val approvalStore: ApprovalQueueStore,
     val eventStore: MiniSakiEventStore,
     val lifestyleStore: MiniSakiLifestyleStore,
     private val appRepository: AppRepository,
@@ -134,6 +139,7 @@ class MiniSakiRuntime(
     private val usageRepository: UsageRepository,
     private val captureStore: CaptureStore,
     private val onSendMemos: () -> Unit,
+    private val onSyncApprovals: () -> Unit = {},
 ) {
     private val appContext = context.applicationContext
     private val safeModeGuard = SafeModeGuard(appContext)
@@ -188,6 +194,9 @@ class MiniSakiRuntime(
 
     private val _pendingA2Items = MutableStateFlow<List<PendingA2Item>>(emptyList())
     val pendingA2Items: StateFlow<List<PendingA2Item>> = _pendingA2Items.asStateFlow()
+
+    private val _approvalCards = MutableStateFlow<List<ApprovalQueueItem>>(emptyList())
+    val approvalCards: StateFlow<List<ApprovalQueueItem>> = _approvalCards.asStateFlow()
 
     private val _vipDrafts = MutableStateFlow<List<VipReplyDraft>>(emptyList())
     val vipDrafts: StateFlow<List<VipReplyDraft>> = _vipDrafts.asStateFlow()
@@ -256,6 +265,7 @@ class MiniSakiRuntime(
                 packStore.load()
                 playbookStore.load()
                 _recentLogs.value = autonomyStore.recentLogs(30)
+                _approvalCards.value = approvalStore.pendingItems()
                 val cfg = configRepo.read()
                 val life = lifestyleStore.read()
                 val now = System.currentTimeMillis()
@@ -741,6 +751,94 @@ class MiniSakiRuntime(
     fun dismissEveningInventory() {
         latestEveningInventory = null
         scope.launch { publishSnapshot() }
+    }
+
+    // ---- M27b 承認キュー同期・承認/修正/破棄(ENG-26) ----
+
+    suspend fun replaceServerApprovalCards(items: List<ApprovalQueueItem>) {
+        val cfg = configRepo.read()
+        approvalStore.replacePending(items, cfg.rejectionMemory.rejectedProposalKeys)
+        _approvalCards.value = approvalStore.pendingItems()
+        publishSnapshot()
+    }
+
+    fun pendingApprovalDecisions(): List<ApprovalDecisionPayload> = approvalStore.pendingDecisions()
+
+    fun markApprovalDecisionsSynced(acceptedIds: Collection<String>) {
+        approvalStore.deleteDecisions(acceptedIds)
+    }
+
+    fun approveServerCard(
+        approvalId: String,
+        editedTitle: String? = null,
+        editedBody: String? = null,
+        editedDestination: String? = null,
+        wrong: Boolean = false,
+    ) {
+        scope.launch {
+            val item = _approvalCards.value.firstOrNull { it.id == approvalId } ?: return@launch
+            val isEdit = editedTitle != null || editedBody != null || editedDestination != null
+            val payload = ApprovalDecisionPayload(
+                approvalId = item.id,
+                decision = if (isEdit) "edit" else "approve",
+                editedTitle = editedTitle?.trim()?.take(120)?.takeIf { it.isNotEmpty() },
+                editedBody = editedBody?.trim()?.take(2000),
+                editedDestination = editedDestination,
+                wrong = wrong,
+                decidedAt = System.currentTimeMillis(),
+            )
+            approvalStore.recordDecision(item, payload)
+            _approvalCards.value = approvalStore.pendingItems()
+            autonomyStore.recordOutcome("triage_approval", OutcomeKind.APPROVED)
+            if (wrong) autonomyStore.recordOutcome("triage_approval", OutcomeKind.WRONG)
+            if (configRepo.config.value.measurementPolicy.d0Enabled) {
+                measurementStore.updateD0(LocalDate.now().toString()) { d0 ->
+                    d0.copy(
+                        a2Approved = d0.a2Approved + 1,
+                        wrongMarks = d0.wrongMarks + if (wrong) 1 else 0,
+                    )
+                }
+            }
+            lastRoutineResultLine = if (isEdit) "「${payload.editedTitle ?: item.title}」を修正して承認したわ" else "「${item.title}」を承認したわ"
+            lastRoutineReasonLine = "承認キューで確定(${item.idempotencyTag.ifBlank { item.captureId }})・本体の花海咲季が実行します"
+            publishSnapshot()
+            onSyncApprovals()
+        }
+    }
+
+    fun rejectServerCard(approvalId: String, wrong: Boolean = false) {
+        scope.launch {
+            val item = _approvalCards.value.firstOrNull { it.id == approvalId } ?: return@launch
+            val payload = ApprovalDecisionPayload(
+                approvalId = item.id,
+                decision = "reject",
+                wrong = wrong,
+                decidedAt = System.currentTimeMillis(),
+            )
+            approvalStore.recordDecision(item, payload)
+            _approvalCards.value = approvalStore.pendingItems()
+            // 却下した案を二度と出し直さないよう、承認 ID とキャプチャ ID の両方を記憶する
+            configRepo.update { cfg ->
+                cfg.copy(
+                    rejectionMemory = cfg.rejectionMemory
+                        .rememberRejectedProposal(item.id)
+                        .rememberRejectedProposal(item.captureId),
+                )
+            }
+            autonomyStore.recordOutcome("triage_approval", OutcomeKind.REJECTED)
+            if (wrong) autonomyStore.recordOutcome("triage_approval", OutcomeKind.WRONG)
+            if (configRepo.config.value.measurementPolicy.d0Enabled) {
+                measurementStore.updateD0(LocalDate.now().toString()) { d0 ->
+                    d0.copy(
+                        a2Rejected = d0.a2Rejected + 1,
+                        wrongMarks = d0.wrongMarks + if (wrong) 1 else 0,
+                    )
+                }
+            }
+            lastRoutineResultLine = "「${item.title}」を破棄したわ（もう出し直さないわね）"
+            publishSnapshot()
+            onSyncApprovals()
+        }
     }
 
     // ---- M5 行動パック同期・差分承認・切り戻し ----
@@ -1444,6 +1542,9 @@ class MiniSakiRuntime(
             routineResultLine = lastRoutineResultLine,
             routineReasonLine = lastRoutineReasonLine,
             pendingA2Count = _pendingA2Items.value.size,
+            pendingApprovalCount = _approvalCards.value.size,
+            urgentApprovalCount = _approvalCards.value.count { it.urgent },
+            approvalChipLabel = ApprovalBundler.chipLabel(_approvalCards.value, ZonedDateTime.now().hour),
             vipDraftCount = _vipDrafts.value.size,
             eveningInventory = latestEveningInventory,
             powerMode = powerMode,

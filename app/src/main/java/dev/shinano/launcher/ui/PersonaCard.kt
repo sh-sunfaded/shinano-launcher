@@ -128,6 +128,7 @@ fun PersonaCard(
                 val activeGoals = activeMini.focusGoals.count { !it.done }
                 val chips = buildList {
                     when {
+                        activeMini.approvalChipLabel != null -> add(activeMini.approvalChipLabel to onOpenAutonomyInbox)
                         activeMini.pendingA2Count > 0 -> add("確認 ${activeMini.pendingA2Count} 件" to onOpenAutonomyInbox)
                         activeMini.vipDraftCount > 0 -> add("返信下書き ${activeMini.vipDraftCount} 件" to onOpenAutonomyInbox)
                         activeMini.eveningInventory != null -> add("夜の棚卸し" to onOpenAutonomyInbox)

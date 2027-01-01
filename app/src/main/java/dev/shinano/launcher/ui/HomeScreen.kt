@@ -111,6 +111,8 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val miniSakiExpressions by AppContainer.miniSaki.expressions.collectAsStateWithLifecycle()
     val lifestyle by AppContainer.miniSaki.lifestyleStore.snapshot.collectAsStateWithLifecycle()
     val pendingA2 by AppContainer.miniSaki.pendingA2Items.collectAsStateWithLifecycle()
+    val approvalCards by AppContainer.miniSaki.approvalCards.collectAsStateWithLifecycle()
+    val personaAvatarBitmap by AppContainer.personaAvatar.image.collectAsStateWithLifecycle()
     val vipDrafts by AppContainer.miniSaki.vipDrafts.collectAsStateWithLifecycle()
     val recentLogs by AppContainer.miniSaki.recentLogs.collectAsStateWithLifecycle()
     var showMiniSakiControls by rememberSaveable { mutableStateOf(false) }
@@ -563,15 +565,24 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             }
         }
 
-        // ミニ咲季 自律実行インボックス(M6「なんで？」・M7 A2 束ね承認・VIP 下書き・夜棚卸し)。
+        // ミニ咲季 自律実行インボックス(M6「なんで？」・M27b 承認キューカード・M7 A2 束ね承認・VIP 下書き・夜棚卸し)。
         if (showAutonomyInbox && miniSaki.enabled) {
             OnDarkSurface {
                 AutonomyInboxSheet(
                     reasonLine = miniSaki.routineReasonLine,
+                    approvalCards = approvalCards,
+                    expressions = miniSakiExpressions,
+                    fallbackAvatar = personaAvatarBitmap,
                     pendingA2 = pendingA2,
                     vipDrafts = vipDrafts,
                     eveningInventory = miniSaki.eveningInventory,
                     recentLogs = recentLogs,
+                    onApproveCard = { id, title, body, dest, wrong ->
+                        AppContainer.miniSaki.approveServerCard(id, title, body, dest, wrong)
+                    },
+                    onRejectCard = { id, wrong ->
+                        AppContainer.miniSaki.rejectServerCard(id, wrong)
+                    },
                     onApproveA2 = { AppContainer.miniSaki.approveA2Item(it) },
                     onRejectA2 = { AppContainer.miniSaki.rejectA2Item(it) },
                     onDeferA2 = { AppContainer.miniSaki.deferA2Item(it) },

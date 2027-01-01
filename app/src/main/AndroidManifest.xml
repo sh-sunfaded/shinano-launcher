@@ -78,7 +78,7 @@
             android:name=".service.DigestReceiver"
             android:exported="false" />
 
-        <!-- ミニ咲季 M2: 共有ターゲット「咲季に送る」(ENG-14)。 -->
+        <!-- 咲季に投げる箱(ENG-14 / ENG-25 / ENG-27): テキスト・URL・明示共有画像(ACTION_SEND)。新規権限なし。 -->
         <activity
             android:name=".minisaki.ui.ShareCaptureActivity"
             android:exported="true"
@@ -90,6 +90,11 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
 

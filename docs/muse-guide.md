@@ -40,8 +40,10 @@
 | `get_policy` | 登録済みの最新の方針を読む。`version` を指定すると過去の版 |
 | `list_policy_versions` | 方針の版番号の一覧 |
 | `propose_policy` | 新しい方針を登録する。承認待ちになる |
-| `get_captures` | スマホから届いた未仕分けのメモを古い順に読む |
-| `ack_captures` | 仕分け済みのメモに区分(`task` / `linear` / `memory_draft` / `note` / `discard`)を付ける |
+| `get_captures` | スマホから届いた未仕分けのメモ・共有アイテム(`text` / `url` / `image`、`intent_hint` つき)を古い順に読む |
+| `get_capture_image` | 明示共有された画像(`kind=image`、EXIF 除去済み)を読む。仕分け後(`ack_captures`)は即時削除、未処理は 3 日で消滅 |
+| `ack_captures` | 仕分け済みのメモに区分(`task` / `linear` / `memory_draft` / `reply_draft` / `calendar_draft` / `note` / `discard`)を付ける(承認キュー経由のものは `mark_approval_executed` 後) |
+| `propose_triage` / `get_approval_queue` / `mark_approval_executed` | 咲季に投げる箱の承認カード提案・承認/修正/破棄の確認・承認済みアイテムの実行記録(未承認実行・二重作成・却下案出し直しを拒否) |
 | `get_pack` | ミニ咲季の最新(または指定版)の台詞パック(`mini_saki_pack_v1`)と SHA-256 マニフェストを読む |
 | `list_pack_versions` | 台詞パックの版番号の一覧 |
 | `propose_pack` | 新しい台詞パック(13 スロット×各 8 本以上)と任意の表情 PNG(base64)を登録する。スマホで差分承認後に適用 |

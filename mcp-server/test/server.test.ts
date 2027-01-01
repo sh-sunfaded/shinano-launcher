@@ -85,7 +85,9 @@ test("a proposal reaches the launcher, with an ETag, and survives a restart", as
       (await client.listTools()).tools.map((t) => t.name).sort(),
       [
         "ack_captures",
+        "get_approval_queue",
         "get_briefing",
+        "get_capture_image",
         "get_captures",
         "get_measurement_policy",
         "get_measurements",
@@ -98,10 +100,12 @@ test("a proposal reaches the launcher, with an ETag, and survives a restart", as
         "list_pack_versions",
         "list_playbook_versions",
         "list_policy_versions",
+        "mark_approval_executed",
         "propose_measurement_policy",
         "propose_pack",
         "propose_playbook",
         "propose_policy",
+        "propose_triage",
         "set_briefing",
       ],
     );
@@ -581,4 +585,200 @@ test("M10 weekly report: deterministic aggregation, anomaly detection, and windo
     assert.ok(codes.includes("HIGH_WRONG_RATE"), JSON.stringify(codes));
     assert.ok(rep.comparison && rep.comparison.delta_wrong_rate > 0);
   });
+});
+
+// ---- 咲季に投げる箱 M27a / M27b / M27c (ENG-25〜ENG-27) ----
+
+test("M27a shared inbox: accepts kind=url and intent_hint, rejects source, preserves idempotency", async () => {
+  const urlItem = {
+    id: randomUUID(),
+    kind: "url",
+    text: "https://example.com/reading",
+    intent_hint: "remember",
+    created_at: 1_798_700_000_000,
+  };
+  assert.deepEqual(await accepted(await postMemos([urlItem])), [urlItem.id]);
+  // 二重送信しても増えない
+  assert.deepEqual(await accepted(await postMemos([urlItem])), [urlItem.id]);
+  // source は既定で拒否
+  assert.equal((await postMemos([{ ...urlItem, id: randomUUID(), source: "com.android.chrome" }])).status, 422);
+
+  await muse(async (call) => {
+    const res = JSON.parse((await call("get_captures")).text);
+    assert.equal(res.waiting, 1);
+    assert.equal(res.captures[0].kind, "url");
+    assert.equal(res.captures[0].body, "https://example.com/reading");
+    assert.equal(res.captures[0].intent_hint, "remember");
+  });
+});
+
+test("M27b approval queue: enforces approve-before-execute, prevents duplicate execution, blocks re-proposing rejected", async () => {
+  const c1 = memo("Linear にバグ修正チケットを切る");
+  const c2 = memo("あとで考えるアイデア");
+  await postMemos([c1, c2]);
+
+  await muse(async (call) => {
+    const p1 = JSON.parse(
+      (
+        await call("propose_triage", {
+          capture_id: c1.id,
+          destination: "linear",
+          card_prompt: "Linear に登録していい？",
+          title: "通知バグの調査",
+          draft_body: "詳細メモ",
+          expression: "competitive",
+          saki_line: "これ、課題に起こしておくわね？",
+          urgent: false,
+          a3_action: false,
+        })
+      ).text,
+    );
+    assert.equal(p1.state, "awaiting_approval");
+    assert.equal(p1.requires_explicit_confirm, true);
+    assert.equal(p1.idempotency_tag, `[capture_id:${c1.id}]`);
+
+    // 未承認のまま実行しようとすると拒否される
+    assert.ok((await call("mark_approval_executed", { approval_id: p1.approval_id, external_ref: "ENG-999" })).error);
+    // 未実行のまま ack_captures すると blocked になり ack されない
+    const blockedAck = JSON.parse((await call("ack_captures", { items: [{ id: c1.id, disposition: "linear" }] })).text);
+    assert.deepEqual(blockedAck.acked, []);
+    assert.deepEqual(blockedAck.blocked, [c1.id]);
+
+    // 2件目も提案しておく
+    const p2 = JSON.parse(
+      (
+        await call("propose_triage", {
+          capture_id: c2.id,
+          destination: "note",
+          card_prompt: "控えにする？",
+          title: "アイデア控え",
+          draft_body: "メモ",
+          expression: "normal",
+          saki_line: "控えに入れておこうか？",
+        })
+      ).text,
+    );
+
+    // ランチャーが GET /v1/approvals で取得(ETag 対応)
+    const getRes = await launcher("/v1/approvals");
+    assert.equal(getRes.status, 200);
+    const list = (await getRes.json()) as { approvals: { id: string }[] };
+    assert.equal(list.approvals.length, 2);
+    assert.equal((await launcher("/v1/approvals", { headers: { "if-none-match": getRes.headers.get("etag")! } })).status, 304);
+
+    // スマホで c1 を修正承認、c2 を破棄(reject)
+    const decRes = await launcher("/v1/approvals/decisions", {
+      method: "POST",
+      body: JSON.stringify({
+        decisions: [
+          {
+            approval_id: p1.approval_id,
+            decision: "edit",
+            edited_title: "通知バグの調査(修正)",
+            wrong: true,
+            decided_at: 1_798_700_010_000,
+          },
+          {
+            approval_id: p2.approval_id,
+            decision: "reject",
+            wrong: false,
+            decided_at: 1_798_700_011_000,
+          },
+        ],
+      }),
+    });
+    assert.equal(decRes.status, 200);
+
+    // 承認済みの c1 を確認して実行記録
+    const approvedList = JSON.parse((await call("get_approval_queue", { state: "approved" })).text);
+    assert.equal(approvedList.length, 1);
+    assert.equal(approvedList[0].title, "通知バグの調査(修正)");
+
+    const execRes = JSON.parse((await call("mark_approval_executed", { approval_id: p1.approval_id, external_ref: "ENG-999" })).text);
+    assert.equal(execRes.state, "executed");
+    // 二重実行は拒否される
+    assert.ok((await call("mark_approval_executed", { approval_id: p1.approval_id, external_ref: "ENG-1000" })).error);
+    // 却下された c2 は実行できず、同じキャプチャを再提案もできない
+    assert.ok((await call("mark_approval_executed", { approval_id: p2.approval_id, external_ref: "NOTE-1" })).error);
+    assert.ok(
+      (
+        await call("propose_triage", {
+          capture_id: c2.id,
+          destination: "task",
+          card_prompt: "出し直し",
+          title: "出し直し",
+          saki_line: "もう一度どう？",
+        })
+      ).error,
+    );
+
+    // 実行確定後の c1 と却下済みの c2 は ack_captures で完了できる
+    const finalAck = JSON.parse(
+      (
+        await call("ack_captures", {
+          items: [
+            { id: c1.id, disposition: "linear" },
+            { id: c2.id, disposition: "discard" },
+          ],
+        })
+      ).text,
+    );
+    assert.deepEqual(finalAck.acked.sort(), [c1.id, c2.id].sort());
+  });
+});
+
+// 最小の有効 JPEG ヘッダ付きダミーバイト列
+const TINY_JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
+const TINY_JPEG_B64 = TINY_JPEG_BYTES.toString("base64");
+
+test("M27c explicit image capture: readable by Muse, deleted immediately on ack, and expires in 3 days", async () => {
+  const day = 24 * 60 * 60 * 1000;
+  let now = 1_798_700_000_000;
+  const store = await Store.open(dir, () => now);
+  const img1 = {
+    id: randomUUID(),
+    kind: "image" as const,
+    text: "レシートではなくホワイトボード写真",
+    image_mime: "image/jpeg" as const,
+    image_b64: TINY_JPEG_B64,
+    created_at: now,
+  };
+  const img2 = {
+    id: randomUUID(),
+    kind: "image" as const,
+    text: "",
+    image_mime: "image/jpeg" as const,
+    image_b64: TINY_JPEG_B64,
+    created_at: now,
+  };
+
+  assert.deepEqual((await store.addCaptures([img1, img2])).sort(), [img1.id, img2.id].sort());
+  assert.ok(await store.captureImage(img1.id));
+
+  // 仕分け後(ack_captures)は画像バイナリを即時削除
+  await store.ackCaptures([{ id: img1.id, disposition: "note" }]);
+  assert.equal(await store.captureImage(img1.id), null);
+  assert.ok(!(await readdir(join(dir, "capture_images"))).includes(`${img1.id}.bin`));
+
+  // 未処理画像は 3 日で自動削除され、遅れた再送でも復活しない
+  now += 3 * day - 1;
+  assert.ok(await store.captureImage(img2.id));
+  now += 1;
+  assert.equal(await store.captureImage(img2.id), null);
+  assert.ok(!(await readdir(join(dir, "capture_images"))).includes(`${img2.id}.bin`));
+  await store.addCaptures([img2]);
+  assert.equal(await store.captureImage(img2.id), null);
+
+  // 不正な画像データ(偽 JPEG)は 422 拒否
+  const badRes = await postMemos([
+    {
+      id: randomUUID(),
+      kind: "image",
+      text: "bad",
+      image_mime: "image/jpeg",
+      image_b64: Buffer.from("not a valid jpeg binary").toString("base64"),
+      created_at: now,
+    },
+  ]);
+  assert.equal(badRes.status, 422);
 });
