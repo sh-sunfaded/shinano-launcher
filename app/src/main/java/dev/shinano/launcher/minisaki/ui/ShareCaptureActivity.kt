@@ -81,7 +81,9 @@ class ShareCaptureActivity : ComponentActivity() {
         val encodedJpeg: ByteArray? = previewBitmap?.let { encodeExifStrippedJpeg(it) }
 
         val initial = if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
-            ShareCaptureFormatter.format(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT))
+            val rawText = intent.getStringExtra(Intent.EXTRA_TEXT)
+                ?: intent.getStringExtra(Intent.EXTRA_HTML_TEXT)?.replace(Regex("<[^>]+>"), " ")?.replace(Regex("\\s+"), " ")
+            ShareCaptureFormatter.format(intent.getStringExtra(Intent.EXTRA_SUBJECT), rawText)
         } else if (isImageShare) {
             intent?.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
         } else {

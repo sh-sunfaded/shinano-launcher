@@ -78,7 +78,7 @@
             android:name=".service.DigestReceiver"
             android:exported="false" />
 
-        <!-- 咲季に投げる箱(ENG-14 / ENG-25 / ENG-27): テキスト・URL・明示共有画像(ACTION_SEND)。新規権限なし。 -->
+        <!-- 咲季に投げる箱(ENG-14 / ENG-25 / ENG-27 / ENG-28): テキスト・URL・明示共有画像(ACTION_SEND)。新規権限なし。 -->
         <activity
             android:name=".minisaki.ui.ShareCaptureActivity"
             android:exported="true"
@@ -89,11 +89,14 @@
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:mimeType="text/plain" />
+                <data android:mimeType="text/*" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>

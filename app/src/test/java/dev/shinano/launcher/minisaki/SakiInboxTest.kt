@@ -26,7 +26,10 @@ class SakiInboxTest {
     fun m27a_detectKindDistinguishesUrlAndText() {
         assertEquals(Captures.KIND_URL, Captures.detectKind("https://example.com/path?a=1"))
         assertEquals(Captures.KIND_URL, Captures.detectKind("  http://shinano.dev  "))
+        // Firefox/Chrome 等のページ共有(タイトル + 改行 + URL)も url として扱う(ENG-28)
+        assertEquals(Captures.KIND_URL, Captures.detectKind("Example Domain\nhttps://example.com/"))
         assertEquals(Captures.KIND_TEXT, Captures.detectKind("これ見て https://example.com"))
+        assertEquals(Captures.KIND_TEXT, Captures.detectKind("1行目\n2行目\nhttps://example.com/"))
         assertEquals(Captures.KIND_TEXT, Captures.detectKind("牛乳を買う"))
         assertEquals(Captures.KIND_TEXT, Captures.detectKind("https://"))
     }
