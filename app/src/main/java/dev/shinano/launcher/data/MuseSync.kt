@@ -13,6 +13,8 @@ import dev.shinano.launcher.domain.LimitedRead
 import dev.shinano.launcher.domain.PolicyCheck
 import dev.shinano.launcher.domain.PolicyResult
 import dev.shinano.launcher.domain.ServerUrl
+import dev.shinano.launcher.minisaki.autonomy.MeasurementPolicy
+import dev.shinano.launcher.minisaki.autonomy.PlaybookValidator
 import dev.shinano.launcher.minisaki.data.MiniSakiRuntime
 import dev.shinano.launcher.minisaki.domain.DialoguePackValidator
 import dev.shinano.launcher.minisaki.domain.FocusGoal
@@ -104,17 +106,22 @@ class MuseSync(
     fun onHome() {
         val s = _status.value
         if (s.url == null || s.busy) return
-        scope.launch { if (System.currentTimeMillis() - s.lastAt !in 0 until INTERVAL_MS) sync() else sendMemos() }
+        scope.launch {
+            val due = System.currentTimeMillis() - s.lastAt !in 0 until INTERVAL_MS
+            val ms = miniSaki
+            val allowBgSync = ms == null || !ms.uiState.value.enabled || ms.canSyncBatch(manual = false)
+            if (due && allowBgSync) sync(manual = false) else if (allowBgSync) sendMemos()
+        }
     }
 
-    suspend fun sync() = withContext(Dispatchers.IO) {
+    suspend fun sync(manual: Boolean = true) = withContext(Dispatchers.IO) {
         mutex.withLock {
             val url = _status.value.url ?: return@withLock
             _status.value = _status.value.copy(busy = true)
             // メモを送れなくても、集計と方針のやりとりは続ける。
             val memoError = attempt { exchangeMemos(url) }
             var message = ""
-            val error = attempt { message = exchange(url) }
+            val error = attempt { message = exchange(url, manual) }
             // 失敗したときは時刻を進めない: 次にホームへ戻ったときに、もう一度試す。
             val lastAt = if (error == null) System.currentTimeMillis() else _status.value.lastAt
             prefs.edit { putLong(LAST, lastAt); putString(MESSAGE, error ?: message) }
@@ -172,7 +179,7 @@ class MuseSync(
         }
     }
 
-    private suspend fun exchange(url: String): String {
+    private suspend fun exchange(url: String, manual: Boolean): String {
         val key = readKeyOrFail()
         val body = report().toJson().toByteArray()
         request("$url/v1/reports", key) {
@@ -188,9 +195,9 @@ class MuseSync(
                 else -> throw failure(responseCode)
             }
         }
-        // ミニ咲季が有効なら、イベント集計・台詞パック・ブリーフィングも同期する(古いサーバの 404 は無視して後方互換を維持)。
+        // ミニ咲季が有効なら、イベント集計・台詞パック・ブリーフィング・行動パック・実測も同期する(古いサーバの 404 は無視して後方互換を維持)。
         val ms = miniSaki
-        if (ms != null && ms.uiState.value.enabled) {
+        if (ms != null && ms.uiState.value.enabled && ms.canSyncBatch(manual)) {
             runCatching { exchangeMiniSaki(url, key, ms) }
                 .onFailure { Log.w(TAG, "mini-saki sync skipped: ${it.javaClass.simpleName}") }
         }
@@ -272,6 +279,59 @@ class MuseSync(
                 prefs.edit { putString(BRIEFING_ETAG, briefingPayload.second) }
             }
         }
+
+        var syncedBytes = eventReport.size.toLong()
+
+        // 4. M5: 行動パック(mini_saki_playbook_v1)の取得 → 差分承認待ちへ隔離
+        val playbookPayload = request("$url/v1/playbook", key) {
+            prefs.getString(PLAYBOOK_ETAG, null)?.let { setRequestProperty("If-None-Match", it) }
+            when (responseCode) {
+                200 -> inputStream.use { LimitedRead.readAtMost(it, PlaybookValidator.MAX_BYTES * 2) }?.decodeToString() to getHeaderField("ETag")
+                204, 304, 404 -> null
+                else -> throw failure(responseCode)
+            }
+        }
+        if (playbookPayload != null && playbookPayload.first != null) {
+            syncedBytes += playbookPayload.first!!.toByteArray().size
+            val root = runCatching { syncJson.parseToJsonElement(playbookPayload.first!!) as JsonObject }.getOrNull()
+            val pbElem = root?.get("playbook")
+            val mfElem = root?.get("manifest")
+            if (pbElem != null) {
+                runtime.receivePlaybookProposal(pbElem.toString(), mfElem?.toString())
+                prefs.edit { putString(PLAYBOOK_ETAG, playbookPayload.second) }
+            }
+        }
+
+        // 5. M9: 実測データ(D0/D1/D2)のバッチ送信(冪等キー付き、D3 は一切含まない)
+        val pendingMeasurements = runtime.pendingMeasurements()
+        if (pendingMeasurements.isNotEmpty()) {
+            val batchJson = """{"measurements":[${pendingMeasurements.joinToString(",") { it.toJson() }}]}""".toByteArray()
+            syncedBytes += batchJson.size
+            val ok = request("$url/v1/measurements", key) {
+                post(batchJson)
+                responseCode == 200
+            }
+            if (ok) runtime.markMeasurementsSent(pendingMeasurements)
+        }
+
+        // 6. M9: 計測ポリシー提案の取得(オフにしたカテゴリは再有効化しない)
+        val mpolPayload = request("$url/v1/measurement-policy", key) {
+            prefs.getString(MPOL_ETAG, null)?.let { setRequestProperty("If-None-Match", it) }
+            when (responseCode) {
+                200 -> inputStream.use { LimitedRead.readAtMost(it, MAX_RESPONSE) }?.decodeToString() to getHeaderField("ETag")
+                204, 304, 404 -> null
+                else -> throw failure(responseCode)
+            }
+        }
+        if (mpolPayload != null && mpolPayload.first != null) {
+            runCatching { syncJson.decodeFromString(MeasurementPolicy.serializer(), mpolPayload.first!!) }.getOrNull()?.let { pol ->
+                runtime.receiveMeasurementPolicyProposal(pol)
+                prefs.edit { putString(MPOL_ETAG, mpolPayload.second) }
+            }
+        }
+
+        // M11: D0 自己実測へバッチ回数と通信量を記録
+        runtime.recordSyncBatch(syncedBytes)
     }
 
     private suspend fun receive(text: String?, etag: String?): String {
@@ -363,6 +423,8 @@ class MuseSync(
         const val ETAG = "etag"
         const val PACK_ETAG = "pack_etag"
         const val BRIEFING_ETAG = "briefing_etag"
+        const val PLAYBOOK_ETAG = "playbook_etag"
+        const val MPOL_ETAG = "mpol_etag"
         const val LAST = "last_at"
         const val MESSAGE = "message"
     }

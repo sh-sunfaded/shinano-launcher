@@ -1,6 +1,19 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod/v4";
-import { briefingSchema, describeIssues, disposition, packProposalSchema, packProposalShape, policyContent, policyShape } from "./schema.ts";
+import { analyzeMeasurements } from "./analytics.ts";
+import {
+  briefingSchema,
+  describeIssues,
+  disposition,
+  measurementPolicyProposalSchema,
+  measurementPolicyProposalShape,
+  packProposalSchema,
+  packProposalShape,
+  playbookProposalSchema,
+  playbookProposalShape,
+  policyContent,
+  policyShape,
+} from "./schema.ts";
 import { VersionConflict, type Store } from "./store.ts";
 
 const INSTRUCTIONS = `Shinano Launcher sorts Android notifications and hosts Mini-Saki (script-based resident persona) for one person (the producer). You review how it is doing and propose changes.
@@ -196,6 +209,139 @@ export function createMcpServer(store: Store): McpServer {
       if (!checked.success) return fail(`The briefing was not stored.\n${describeIssues(checked.error).join("\n")}`);
       const stored = await store.setBriefing(checked.data);
       return ok({ version: stored.version, updated_at: stored.updated_at });
+    },
+  );
+
+  // ---- M5 行動パック(ENG-18) ----
+
+  server.registerTool(
+    "get_playbook",
+    {
+      title: "Get Mini-Saki playbook",
+      description: "The latest proposed Mini-Saki playbook (mini_saki_playbook_v1) and SHA-256 manifest, or an older version.",
+      inputSchema: { version: z.int().min(1).optional() },
+      annotations: readOnly,
+    },
+    async ({ version }) => {
+      const stored = await store.playbook(version);
+      if (stored) return ok(stored);
+      return version === undefined ? ok({ version: 0, playbook: null, manifest: null }) : fail(`There is no playbook version ${version}.`);
+    },
+  );
+
+  server.registerTool(
+    "list_playbook_versions",
+    { title: "List playbook versions", description: "Version numbers of all proposed Mini-Saki playbooks, newest first.", inputSchema: {}, annotations: readOnly },
+    async () => ok(await store.playbookVersions()),
+  );
+
+  server.registerTool(
+    "propose_playbook",
+    {
+      title: "Propose Mini-Saki playbook",
+      description:
+        "Store a new Mini-Saki action playbook (mini_saki_playbook_v1, A0-A2 only, A3 forbidden, polling forbidden, intervention budget <= 5/day) for producer diff approval on the phone.",
+      inputSchema: {
+        base_version: z.int().min(0),
+        note: z.string().min(1).max(500).describe("What changed and why, in Japanese. Shown to the producer."),
+        ...playbookProposalShape,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ base_version, note, ...rest }) => {
+      const checked = playbookProposalSchema.safeParse(rest);
+      if (!checked.success) return fail(`The playbook was not stored.\n${describeIssues(checked.error).join("\n")}`);
+      try {
+        const stored = await store.addPlaybook(checked.data, note, base_version);
+        return ok({
+          version: stored.playbook.version,
+          playbook_sha256: stored.manifest.playbook_sha256,
+          routines: stored.playbook.routines.length,
+          status: "waiting for the producer's approval on the phone",
+        });
+      } catch (e) {
+        if (e instanceof VersionConflict) return fail(`The playbook was not stored: ${e.message}. Read it with get_playbook and try again.`);
+        throw e;
+      }
+    },
+  );
+
+  // ---- M9 実測回収 & M10 週次レポート(ENG-22 / ENG-23) ----
+
+  server.registerTool(
+    "get_measurements",
+    {
+      title: "Get Mini-Saki daily measurements",
+      description: "Daily D0/D1/D2 measurement aggregates (mini_saki_measurement_v1, L2 private, no D3 raw data), newest first.",
+      inputSchema: {
+        limit: z.int().min(1).max(270).default(21),
+        category: z.enum(["D0", "D1", "D2"]).optional(),
+      },
+      annotations: readOnly,
+    },
+    async ({ limit, category }) => {
+      const all = await store.measurements(270);
+      const filtered = category ? all.filter((m) => m.category === category) : all;
+      return ok(filtered.slice(0, limit));
+    },
+  );
+
+  server.registerTool(
+    "get_measurement_policy",
+    {
+      title: "Get measurement policy",
+      description: "Current measurement collection policy (D0/D1/D2 enabled flags). D3 is never collected.",
+      inputSchema: {},
+      annotations: readOnly,
+    },
+    async () => ok((await store.measurementPolicy()) ?? { version: 0, d0_enabled: true, d1_enabled: true, d2_enabled: true }),
+  );
+
+  server.registerTool(
+    "propose_measurement_policy",
+    {
+      title: "Propose measurement policy",
+      description: "Propose a measurement category policy update (D0/D1/D2 only; D3 is permanently excluded). Categories disabled by the producer on the phone are never re-enabled.",
+      inputSchema: {
+        base_version: z.int().min(0),
+        note: z.string().min(1).max(500).describe("Why the policy changes, in Japanese."),
+        ...measurementPolicyProposalShape,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ base_version, note, ...rest }) => {
+      const checked = measurementPolicyProposalSchema.safeParse(rest);
+      if (!checked.success) return fail(`The measurement policy was not stored.\n${describeIssues(checked.error).join("\n")}`);
+      try {
+        const stored = await store.setMeasurementPolicy(checked.data, note, base_version);
+        return ok({ version: stored.version, status: "waiting for the producer's approval on the phone" });
+      } catch (e) {
+        if (e instanceof VersionConflict) return fail(`The measurement policy was not stored: ${e.message}.`);
+        throw e;
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_weekly_report",
+    {
+      title: "Generate deterministic weekly measurement report",
+      description:
+        "Runs deterministic local aggregation and threshold anomaly detection on stored D0/D1/D2 measurements (L2 private). Optionally compares against the prior window.",
+      inputSchema: {
+        window_days: z.int().min(1).max(30).default(7),
+        compare_previous: z.boolean().default(true),
+      },
+      annotations: readOnly,
+    },
+    async ({ window_days, compare_previous }) => {
+      const all = await store.measurements(270);
+      const dates = [...new Set(all.map((m) => m.date))].sort((a, b) => b.localeCompare(a));
+      const curDates = new Set(dates.slice(0, window_days));
+      const prevDates = new Set(dates.slice(window_days, window_days * 2));
+      const current = all.filter((m) => curDates.has(m.date));
+      const baseline = compare_previous ? all.filter((m) => prevDates.has(m.date)) : undefined;
+      return ok(analyzeMeasurements(current, { windowDays: window_days, baseline }));
     },
   );
 

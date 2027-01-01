@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createMcpServer } from "./mcp.ts";
-import { EXPRESSIONS, capturesSchema, describeInputIssues, personaEventsSchema, reportSchema, type ExpressionKey } from "./schema.ts";
+import { EXPRESSIONS, capturesSchema, describeInputIssues, measurementsBatchSchema, personaEventsSchema, reportSchema, type ExpressionKey } from "./schema.ts";
 import type { Store } from "./store.ts";
 
 export interface Tokens {
@@ -121,6 +121,23 @@ export function createApp(store: Store, tokens: Tokens): Server {
       if (!briefing) return send(res, 204);
       const etag = `"briefing-${briefing.version}-${briefing.content_hash.slice(0, 16)}"`;
       return req.headers["if-none-match"] === etag ? send(res, 304, undefined, { etag }) : send(res, 200, briefing, { etag });
+    }
+    if (route === "GET /v1/playbook") {
+      const stored = await store.playbook();
+      if (!stored) return send(res, 204);
+      const etag = `"playbook-${stored.playbook.version}-${stored.manifest.playbook_sha256.slice(0, 16)}"`;
+      return req.headers["if-none-match"] === etag ? send(res, 304, undefined, { etag }) : send(res, 200, stored, { etag });
+    }
+    if (route === "POST /v1/measurements") {
+      const body = measurementsBatchSchema.safeParse(await readJson(req, 64 * 1024));
+      if (!body.success) return send(res, 422, { error: "invalid measurements", issues: describeInputIssues(body.error) });
+      return send(res, 200, { accepted: await store.addMeasurements(body.data.measurements) });
+    }
+    if (route === "GET /v1/measurement-policy") {
+      const pol = await store.measurementPolicy();
+      if (!pol) return send(res, 204);
+      const etag = `"mpol-${pol.version}-${pol.content_hash.slice(0, 16)}"`;
+      return req.headers["if-none-match"] === etag ? send(res, 304, undefined, { etag }) : send(res, 200, pol, { etag });
     }
     throw new HttpError(404, "not found");
   }

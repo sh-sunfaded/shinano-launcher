@@ -1,5 +1,10 @@
 package dev.shinano.launcher.minisaki.domain
 
+import dev.shinano.launcher.minisaki.autonomy.AutonomyLevel
+import dev.shinano.launcher.minisaki.autonomy.EveningInventoryDraft
+import dev.shinano.launcher.minisaki.autonomy.MeasurementPolicy
+import dev.shinano.launcher.minisaki.autonomy.PowerMode
+import dev.shinano.launcher.minisaki.autonomy.RejectionMemory
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -447,6 +452,19 @@ data class MiniSakiUiState(
     val hasPendingPack: Boolean = false,
     val pendingScreenshot: PendingScreenshot? = null,
     val activePreflight: PreflightSummary? = null,
+    // M5〜M11 自律化拡張
+    val playbookVersion: Int = 0,
+    val hasPendingPlaybook: Boolean = false,
+    val routineResultLine: String? = null,
+    val routineReasonLine: String? = null,
+    val pendingA2Count: Int = 0,
+    val vipDraftCount: Int = 0,
+    val eveningInventory: EveningInventoryDraft? = null,
+    val powerMode: PowerMode = PowerMode.NORMAL,
+    val syncBatchesToday: Int = 0,
+    val wakeupsToday: Int = 0,
+    val estimatedBatteryPct: Double = 0.0,
+    val needsMeasurementConsent: Boolean = false,
 )
 
 data class PendingScreenshot(
@@ -516,6 +534,19 @@ data class MiniSakiConfig(
     val pendingPackVersion: Int? = null,
     val pendingPackNote: String = "",
     val declinedPacks: Map<Int, String> = emptyMap(),
+    // M5〜M11 自律化設定正本
+    val appliedPlaybookVersion: Int = 0,
+    val appliedPlaybookNote: String = "",
+    val previousPlaybookVersion: Int? = null,
+    val pendingPlaybookVersion: Int? = null,
+    val pendingPlaybookNote: String = "",
+    val pendingPlaybookHash: String? = null,
+    val routineTrustLevels: Map<String, AutonomyLevel> = emptyMap(),
+    val rejectionMemory: RejectionMemory = RejectionMemory(),
+    val measurementPolicy: MeasurementPolicy = MeasurementPolicy(),
+    val measurementConsentAcked: Boolean = false,
+    val pendingMeasurementPolicy: MeasurementPolicy? = null,
+    val processedMemoIds: Set<String> = emptySet(),
 ) {
     fun withDeclinedPack(version: Int, code: String): MiniSakiConfig =
         copy(declinedPacks = (declinedPacks + (version to code)).toSortedMap().entries.toList().takeLast(20).associate { it.key to it.value })

@@ -4,22 +4,31 @@ import { join } from "node:path";
 import {
   EXPRESSIONS,
   PACK_SCHEMA_VERSION,
+  PLAYBOOK_SCHEMA_VERSION,
   SCHEMA_VERSION,
   type Briefing,
   type Capture,
   type DialoguePack,
   type Disposition,
   type ExpressionKey,
+  type Measurement,
+  type MeasurementPolicyProposal,
   type PackManifest,
   type PackProposal,
   type PersonaEvents,
+  type Playbook,
+  type PlaybookManifest,
+  type PlaybookProposal,
   type Policy,
   type PolicyContent,
   type Report,
   type StoredBriefing,
   type StoredCapture,
+  type StoredMeasurement,
+  type StoredMeasurementPolicy,
   type StoredPack,
   type StoredPersonaEvents,
+  type StoredPlaybook,
   type StoredReport,
 } from "./schema.ts";
 
@@ -66,6 +75,7 @@ export class Store {
   static async open(dir: string, now: () => number = Date.now): Promise<Store> {
     await mkdir(join(dir, "policies"), { recursive: true });
     await mkdir(join(dir, "packs"), { recursive: true });
+    await mkdir(join(dir, "playbooks"), { recursive: true });
     return new Store(dir, now);
   }
 
@@ -217,6 +227,101 @@ export class Store {
         content_hash: sha256(JSON.stringify(data)),
       };
       await this.#write("briefing.json", stored);
+      return stored;
+    });
+  }
+
+  // ---- M5 行動パック(mini_saki_playbook_v1。ENG-18) ----
+
+  async playbookVersions(): Promise<number[]> {
+    const names = await readdir(join(this.#dir, "playbooks"));
+    return names.flatMap((n) => /^(\d+)$/.exec(n)?.[1] ?? []).map(Number).sort((a, b) => b - a);
+  }
+
+  async playbook(version?: number): Promise<StoredPlaybook | null> {
+    const v = version ?? (await this.playbookVersions())[0];
+    if (v === undefined) return null;
+    const playbook = await this.#read<Playbook>(join("playbooks", String(v), "playbook.json"));
+    const manifest = await this.#read<PlaybookManifest>(join("playbooks", String(v), "manifest.json"));
+    return playbook && manifest ? { playbook, manifest } : null;
+  }
+
+  addPlaybook(proposal: PlaybookProposal, note: string, baseVersion: number): Promise<StoredPlaybook> {
+    return this.#serial(async () => {
+      const latest = (await this.playbookVersions())[0] ?? 0;
+      if (baseVersion !== latest) throw new VersionConflict(latest);
+      const version = latest + 1;
+      const playbook: Playbook = {
+        schema: PLAYBOOK_SCHEMA_VERSION,
+        version,
+        note,
+        budget: proposal.budget ?? {
+          max_interventions_per_day: 5,
+          max_a2_approvals_per_day: 3,
+          max_sync_batches_per_day: 4,
+          battery_target_pct_per_day: 1.0,
+          polling_allowed: false,
+          reprompt_cooldown_minutes: 30,
+        },
+        routines: proposal.routines,
+      };
+      const playbookJson = JSON.stringify(playbook);
+      const manifest: PlaybookManifest = {
+        schema: PLAYBOOK_SCHEMA_VERSION,
+        version,
+        playbook_sha256: sha256(playbookJson),
+      };
+      await mkdir(join(this.#dir, "playbooks", String(version)), { recursive: true });
+      await this.#writeRaw(join("playbooks", String(version), "playbook.json"), playbookJson);
+      await this.#write(join("playbooks", String(version), "manifest.json"), manifest);
+      return { playbook, manifest };
+    });
+  }
+
+  // ---- M9 実測回収基盤(ENG-22: 冪等キーで二重計上しない、90日保持) ----
+
+  async measurements(limit = 90): Promise<StoredMeasurement[]> {
+    const all = (await this.#read<StoredMeasurement[]>("measurements.json")) ?? [];
+    return all.slice(0, limit);
+  }
+
+  addMeasurements(items: Measurement[]): Promise<string[]> {
+    return this.#serial(async () => {
+      const existing = (await this.#read<StoredMeasurement[]>("measurements.json")) ?? [];
+      const byKey = new Map(existing.map((m) => [m.idempotency_key, m]));
+      const nowIso = new Date().toISOString();
+      const accepted: string[] = [];
+      for (const item of items) {
+        accepted.push(item.idempotency_key);
+        // 冪等キー単位で上書き更新(二重計上しない)
+        byKey.set(item.idempotency_key, { ...item, received_at: nowIso });
+      }
+      const cutoffDate = new Date(this.#now() - 90 * DAY).toISOString().slice(0, 10);
+      const merged = [...byKey.values()]
+        .filter((m) => m.date >= cutoffDate)
+        .sort((a, b) => (b.date !== a.date ? b.date.localeCompare(a.date) : a.category.localeCompare(b.category)));
+      await this.#write("measurements.json", merged);
+      return [...new Set(accepted)];
+    });
+  }
+
+  async measurementPolicy(): Promise<StoredMeasurementPolicy | null> {
+    return this.#read<StoredMeasurementPolicy>("measurement_policy.json");
+  }
+
+  setMeasurementPolicy(proposal: MeasurementPolicyProposal, note: string, baseVersion: number): Promise<StoredMeasurementPolicy> {
+    return this.#serial(async () => {
+      const prev = await this.measurementPolicy();
+      const latest = prev?.version ?? 0;
+      if (baseVersion !== latest) throw new VersionConflict(latest);
+      const stored: StoredMeasurementPolicy = {
+        ...proposal,
+        version: latest + 1,
+        note,
+        updated_at: new Date().toISOString(),
+        content_hash: sha256(JSON.stringify(proposal)),
+      };
+      await this.#write("measurement_policy.json", stored);
       return stored;
     });
   }

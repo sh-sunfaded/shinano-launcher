@@ -87,13 +87,20 @@ test("a proposal reaches the launcher, with an ETag, and survives a restart", as
         "ack_captures",
         "get_briefing",
         "get_captures",
+        "get_measurement_policy",
+        "get_measurements",
         "get_pack",
         "get_persona_events",
+        "get_playbook",
         "get_policy",
         "get_reports",
+        "get_weekly_report",
         "list_pack_versions",
+        "list_playbook_versions",
         "list_policy_versions",
+        "propose_measurement_policy",
         "propose_pack",
+        "propose_playbook",
         "propose_policy",
         "set_briefing",
       ],
@@ -397,4 +404,181 @@ test("mini-saki briefing syncs focus goals and review cards with ETag", async ()
   assert.equal(b.focus_goals[0]?.title, "設計レビューを終わらせる");
   assert.equal(b.review_cards[0]?.id, "r1");
   assert.equal((await launcher("/v1/briefing", { headers: { "if-none-match": res.headers.get("etag")! } })).status, 304);
+});
+
+// ---- M5 行動パック(ENG-18)・M9 実測回収(ENG-22)・M10 週次分析(ENG-23) ----
+
+const validPlaybookProposal = {
+  base_version: 0,
+  note: "朝・就寝ルーチンを含む行動パック v1",
+  budget: {
+    max_interventions_per_day: 5,
+    max_a2_approvals_per_day: 3,
+    max_sync_batches_per_day: 4,
+    battery_target_pct_per_day: 1.0,
+    polling_allowed: false as const,
+    reprompt_cooldown_minutes: 30,
+  },
+  routines: [
+    {
+      id: "morning_routine",
+      name: "朝の立ち上げ",
+      trigger: "wake_up",
+      max_level: "A1",
+      steps: [
+        { id: "m1", action: "set_phase", level: "A1", params: { phase: "normal" } },
+        { id: "m2", action: "pick_dialogue", level: "A1", params: { slot: "wake_up" } },
+      ],
+      report_template: "朝の準備を整えたわ！",
+    },
+  ],
+};
+
+test("M5 playbook: valid proposal reaches launcher with ETag and sha256; A3 and polling are rejected", async () => {
+  assert.equal((await launcher("/v1/playbook")).status, 204);
+  await muse(async (call) => {
+    // A3 行動混入は拒否
+    const a3Bad = await call("propose_playbook", {
+      ...validPlaybookProposal,
+      routines: [
+        {
+          id: "evil",
+          name: "自動送信",
+          trigger: "manual",
+          max_level: "A1",
+          steps: [{ id: "e1", action: "send_message", level: "A1" }],
+        },
+      ],
+    });
+    assert.ok(a3Bad.error, "send_message must be rejected");
+
+    // ポーリング許可は拒否
+    const pollBad = await call("propose_playbook", {
+      ...validPlaybookProposal,
+      budget: { ...validPlaybookProposal.budget, polling_allowed: true },
+    });
+    assert.ok(pollBad.error, "polling_allowed=true must be rejected");
+
+    // 介入上限超過は拒否
+    const budgetBad = await call("propose_playbook", {
+      ...validPlaybookProposal,
+      budget: { ...validPlaybookProposal.budget, max_interventions_per_day: 6 },
+    });
+    assert.ok(budgetBad.error, "max_interventions_per_day=6 must be rejected");
+
+    const okRes = await call("propose_playbook", validPlaybookProposal);
+    assert.ok(!okRes.error, okRes.text);
+    assert.equal(JSON.parse(okRes.text).version, 1);
+    assert.deepEqual(JSON.parse((await call("list_playbook_versions")).text), [1]);
+  });
+
+  const res = await launcher("/v1/playbook");
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { playbook: { schema: string; version: number }; manifest: { playbook_sha256: string } };
+  assert.equal(body.playbook.schema, "mini_saki_playbook_v1");
+  assert.equal(body.playbook.version, 1);
+  assert.equal(body.manifest.playbook_sha256.length, 64);
+  assert.equal((await launcher("/v1/playbook", { headers: { "if-none-match": res.headers.get("etag")! } })).status, 304);
+});
+
+test("M9 measurements: idempotent upload without double counting, rejects D3 without echoing", async () => {
+  const d0 = {
+    schema: "mini_saki_measurement_v1",
+    idempotency_key: "2027-01-01:D0:1",
+    date: "2027-01-01",
+    category: "D0",
+    policy_version: 1,
+    generated_at: "2027-01-01T10:00:00Z",
+    d0: {
+      routine_success: 6,
+      routine_recovered: 1,
+      routine_failed: 0,
+      interventions: 3,
+      a2_approved: 2,
+      a2_rejected: 0,
+      wrong_marks: 0,
+      crashes: 0,
+      sync_batches: 3,
+      sync_bytes_kb: 40,
+      wakeup_count: 15,
+    },
+  };
+  const d1 = {
+    schema: "mini_saki_measurement_v1",
+    idempotency_key: "2027-01-01:D1:1",
+    date: "2027-01-01",
+    category: "D1",
+    policy_version: 1,
+    generated_at: "2027-01-01T10:00:00Z",
+    d1: { wake_band: "morning", sleep_band: "night", capture_count: 2, streak_best: 5, charging_sessions: 1 },
+  };
+
+  assert.equal((await launcher("/v1/measurements", { method: "POST", body: JSON.stringify({ measurements: [d0, d1] }) })).status, 200);
+  // 同じ冪等キーで再送しても二重計上されない
+  assert.equal((await launcher("/v1/measurements", { method: "POST", body: JSON.stringify({ measurements: [d0] }) })).status, 200);
+
+  // D3 混入は 422 拒否かつ本文をエコーしない
+  const secret = "ひみつの通知本文12345";
+  const d3Res = await launcher("/v1/measurements", {
+    method: "POST",
+    body: JSON.stringify({ measurements: [{ ...d0, notification_body: secret }] }),
+  });
+  assert.equal(d3Res.status, 422);
+  assert.ok(!(await d3Res.text()).includes("12345"));
+
+  await muse(async (call) => {
+    const list = JSON.parse((await call("get_measurements")).text);
+    assert.equal(list.length, 2);
+
+    const pol = await call("propose_measurement_policy", { base_version: 0, note: "D0-D2 確認", d0_enabled: true, d1_enabled: true, d2_enabled: true });
+    assert.ok(!pol.error, pol.text);
+  });
+  assert.equal((await launcher("/v1/measurement-policy")).status, 200);
+});
+
+test("M10 weekly report: deterministic aggregation, anomaly detection, and window comparison", async () => {
+  const mkD0 = (date: string, overrides: object) => ({
+    schema: "mini_saki_measurement_v1",
+    idempotency_key: `${date}:D0:1`,
+    date,
+    category: "D0",
+    policy_version: 1,
+    generated_at: `${date}T23:00:00Z`,
+    d0: {
+      routine_success: 4,
+      routine_recovered: 0,
+      routine_failed: 0,
+      interventions: 3,
+      a2_approved: 2,
+      a2_rejected: 0,
+      wrong_marks: 0,
+      crashes: 0,
+      sync_batches: 2,
+      sync_bytes_kb: 20,
+      wakeup_count: 10,
+      ...overrides,
+    },
+  });
+
+  // 正常ベースライン(先週) + 異常発生(今週: 電池予算超過・高wrong率・クラッシュ)
+  await launcher("/v1/measurements", {
+    method: "POST",
+    body: JSON.stringify({
+      measurements: [
+        mkD0("2026-12-20", {}),
+        mkD0("2027-01-01", { wrong_marks: 2, crashes: 1, wakeup_count: 140, sync_batches: 10 }),
+      ],
+    }),
+  });
+
+  await muse(async (call) => {
+    const rep = JSON.parse((await call("get_weekly_report", { window_days: 1, compare_previous: true })).text);
+    assert.equal(rep.schema, "mini_saki_weekly_report_v1");
+    assert.equal(rep.privacy_tier, "L2_PRIVATE");
+    const codes = rep.anomalies.map((a: { code: string }) => a.code);
+    assert.ok(codes.includes("CRASH_DETECTED"), JSON.stringify(codes));
+    assert.ok(codes.includes("BATTERY_OVER_BUDGET"), JSON.stringify(codes));
+    assert.ok(codes.includes("HIGH_WRONG_RATE"), JSON.stringify(codes));
+    assert.ok(rep.comparison && rep.comparison.delta_wrong_rate > 0);
+  });
 });

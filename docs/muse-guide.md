@@ -47,6 +47,9 @@
 | `propose_pack` | 新しい台詞パック(13 スロット×各 8 本以上)と任意の表情 PNG(base64)を登録する。スマホで差分承認後に適用 |
 | `get_persona_events` | ミニ咲季のイベント集計(件数・種別・誤検知 wrong 印・ストリーク・適用中パック版)を読む |
 | `get_briefing` / `set_briefing` | 今日の勝負どころ(最大 3 件)・週の勝負・復習カードを確認・更新する |
+| `get_playbook` / `list_playbook_versions` / `propose_playbook` | 行動パック(`mini_saki_playbook_v1`、A0〜A2 のみ、A3・ポーリング禁止)を確認・提案する |
+| `get_measurements` / `get_measurement_policy` / `propose_measurement_policy` | D0〜D2 の日次実測集計(D3 なし)の取得と計測ポリシー提案 |
+| `get_weekly_report` | D0〜D2 実測の決定的週次レポート・異常検知・前後比較・較正ヒント(L2 私的情報)を生成する |
 
 ## 4. 進め方
 

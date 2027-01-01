@@ -96,6 +96,7 @@ import dev.shinano.launcher.domain.BarAppearance
 import dev.shinano.launcher.domain.CustomIconRules
 import dev.shinano.launcher.domain.Tone
 import dev.shinano.launcher.minisaki.domain.ReviewScheduler
+import dev.shinano.launcher.minisaki.ui.AutonomyInboxSheet
 import dev.shinano.launcher.minisaki.ui.FocusGoalsSheet
 import dev.shinano.launcher.minisaki.ui.PreflightBanner
 import dev.shinano.launcher.minisaki.ui.ReviewCardSheet
@@ -109,8 +110,12 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val miniSaki by AppContainer.miniSaki.uiState.collectAsStateWithLifecycle()
     val miniSakiExpressions by AppContainer.miniSaki.expressions.collectAsStateWithLifecycle()
     val lifestyle by AppContainer.miniSaki.lifestyleStore.snapshot.collectAsStateWithLifecycle()
+    val pendingA2 by AppContainer.miniSaki.pendingA2Items.collectAsStateWithLifecycle()
+    val vipDrafts by AppContainer.miniSaki.vipDrafts.collectAsStateWithLifecycle()
+    val recentLogs by AppContainer.miniSaki.recentLogs.collectAsStateWithLifecycle()
     var showMiniSakiControls by rememberSaveable { mutableStateOf(false) }
     var showMiniSakiReview by rememberSaveable { mutableStateOf(false) }
+    var showAutonomyInbox by rememberSaveable { mutableStateOf(false) }
 
     // ENG-12 7: ミニ咲季の初期化はホーム初回描画後に遅延実行し、起動時クラッシュループからホームを守る。
     LaunchedEffect(Unit) {
@@ -340,6 +345,7 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             miniSakiExpressions = miniSakiExpressions,
             onOpenMiniSakiControls = { showMiniSakiControls = true },
             onOpenMiniSakiReview = { showMiniSakiReview = true },
+            onOpenAutonomyInbox = { showAutonomyInbox = true },
             onDismissPreflight = { AppContainer.miniSaki.dismissPreflight() },
             onScreenshotSaveMemo = { AppContainer.miniSaki.handleScreenshotSaveMemo() },
             onScreenshotReviewLater = { AppContainer.miniSaki.handleScreenshotReviewLater() },
@@ -556,6 +562,32 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 )
             }
         }
+
+        // ミニ咲季 自律実行インボックス(M6「なんで？」・M7 A2 束ね承認・VIP 下書き・夜棚卸し)。
+        if (showAutonomyInbox && miniSaki.enabled) {
+            OnDarkSurface {
+                AutonomyInboxSheet(
+                    reasonLine = miniSaki.routineReasonLine,
+                    pendingA2 = pendingA2,
+                    vipDrafts = vipDrafts,
+                    eveningInventory = miniSaki.eveningInventory,
+                    recentLogs = recentLogs,
+                    onApproveA2 = { AppContainer.miniSaki.approveA2Item(it) },
+                    onRejectA2 = { AppContainer.miniSaki.rejectA2Item(it) },
+                    onDeferA2 = { AppContainer.miniSaki.deferA2Item(it) },
+                    onCopyVipDraft = { pkg, text ->
+                        val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("VIP reply draft", text))
+                        Toast.makeText(context.applicationContext, "下書きをコピーしました", Toast.LENGTH_SHORT).show()
+                        showAutonomyInbox = false
+                        viewModel.launch(pkg)
+                    },
+                    onAdoptEveningCandidate = { AppContainer.miniSaki.adoptEveningCandidate(it) },
+                    onDismissEvening = { AppContainer.miniSaki.dismissEveningInventory() },
+                    onClose = { showAutonomyInbox = false },
+                )
+            }
+        }
     }
     }
 }
@@ -600,6 +632,7 @@ private fun FavoritesList(
     miniSakiExpressions: Map<dev.shinano.launcher.minisaki.domain.Expression, android.graphics.Bitmap>,
     onOpenMiniSakiControls: () -> Unit,
     onOpenMiniSakiReview: () -> Unit,
+    onOpenAutonomyInbox: () -> Unit,
     onDismissPreflight: () -> Unit,
     onScreenshotSaveMemo: () -> Unit,
     onScreenshotReviewLater: () -> Unit,
@@ -631,6 +664,7 @@ private fun FavoritesList(
                     expressions = miniSakiExpressions,
                     onOpenControls = onOpenMiniSakiControls,
                     onOpenReview = onOpenMiniSakiReview,
+                    onOpenAutonomyInbox = onOpenAutonomyInbox,
                 )
             }
         }

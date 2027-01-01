@@ -139,7 +139,9 @@ private fun TopPage(settings: Settings, open: (Page) -> Unit, onBack: () -> Unit
                     Page.MiniSaki,
                     when {
                         miniUi.safeMode -> "セーフモードで停止中"
+                        miniUi.hasPendingPlaybook -> "新しい行動パックの提案があります"
                         miniUi.hasPendingPack -> "新しい台詞パックの提案があります"
+                        miniUi.needsMeasurementConsent -> "実測回収ポリシーの確認があります"
                         miniCfg.enabled -> "稼働中 · ${miniUi.focusPhase.label}"
                         else -> "オフ"
                     },

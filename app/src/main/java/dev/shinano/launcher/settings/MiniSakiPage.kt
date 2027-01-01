@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.shinano.launcher.AppContainer
+import dev.shinano.launcher.minisaki.autonomy.MeasurementCategory
+import dev.shinano.launcher.minisaki.autonomy.PlaybookChange
 import dev.shinano.launcher.minisaki.data.ScreenshotWatcher
 import dev.shinano.launcher.minisaki.domain.DialoguePackDiff
 import dev.shinano.launcher.minisaki.domain.DormantAppItem
@@ -45,6 +47,8 @@ internal fun MiniSakiPage(onBack: () -> Unit) {
     val ui by runtime.uiState.collectAsStateWithLifecycle()
     val activePack by runtime.activePack.collectAsStateWithLifecycle()
     val pendingPack by runtime.pendingPack.collectAsStateWithLifecycle()
+    val activePlaybook by runtime.activePlaybook.collectAsStateWithLifecycle()
+    val pendingPlaybook by runtime.pendingPlaybook.collectAsStateWithLifecycle()
     val scannedTag by runtime.scannedNfcTag.collectAsStateWithLifecycle()
     val apps by AppContainer.appRepository.apps.collectAsStateWithLifecycle()
     val label = rememberAppLabels()
@@ -60,7 +64,10 @@ internal fun MiniSakiPage(onBack: () -> Unit) {
     var dormantList by remember { mutableStateOf<List<DormantAppItem>?>(null) }
     var endpointNote by remember { mutableStateOf<String?>(null) }
     var confirmRollback by remember { mutableStateOf(false) }
+    var confirmPlaybookRollback by remember { mutableStateOf(false) }
+    var confirmClearMeasurements by remember { mutableStateOf(false) }
     var eventPreview by remember { mutableStateOf<String?>(null) }
+    var measurementPreview by remember { mutableStateOf<String?>(null) }
 
     val mediaPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) scope.launch { cfgRepo.update { it.copy(screenshotBubbleEnabled = true) } }
@@ -91,6 +98,17 @@ internal fun MiniSakiPage(onBack: () -> Unit) {
                         text = "起動時の連続エラーを検知したため、ホームを守るためにミニ咲季を自動無効化しました。",
                         action = "セーフモードを解除",
                     ) { runtime.exitSafeModeAndRestart() }
+                }
+            }
+
+            // M9: 初回計測ポリシー確認(D0/D1/D2 既定有効・D3 収集なしを明示)
+            if (cfg.enabled && !cfg.measurementConsentAcked) {
+                item(key = "m9-consent") {
+                    Notice(
+                        title = "実測回収ポリシー(初回確認)",
+                        text = "D0(運用実測)・D1(生活集計)・D2(端末実測)は初期有効です。通知本文・座標などのD3は収集しません。下のスイッチでカテゴリ別にいつでもOFFにでき、OFFにしたカテゴリは再提案しません。",
+                        action = "確認しました",
+                    ) { runtime.ackInitialMeasurementPolicy() }
                 }
             }
 
@@ -134,6 +152,60 @@ internal fun MiniSakiPage(onBack: () -> Unit) {
                             Button("適用しない", primary = false) { scope.launch { runtime.declinePendingPack() } }
                         }
                     }
+                }
+            }
+
+            // M5: 承認待ち行動パックの日本語差分承認
+            pendingPlaybook?.let { nextPb ->
+                val changes = PlaybookChange.between(activePlaybook, nextPb)
+                item(key = "pb-pending-h") { Heading("新しい行動パックの提案 (M5)") }
+                item(key = "pb-pending") {
+                    Group {
+                        Item("行動パック v${nextPb.version}", nextPb.note.ifBlank { "変更 ${changes.size} 件 / ルーチン ${nextPb.routines.size} 件" })
+                    }
+                }
+                groupItems(changes.withIndex().toList(), key = { "pbc:${it.index}" }) { (_, c) ->
+                    Item("${c.kind}: ${c.title}", c.detail)
+                }
+                item(key = "pb-decide") {
+                    Box(Modifier.padding(top = 12.dp)) {
+                        Column {
+                            Button("行動パックを適用") { scope.launch { runtime.approvePendingPlaybook() } }
+                            Button("適用しない", primary = false) { scope.launch { runtime.declinePendingPlaybook() } }
+                        }
+                    }
+                }
+            }
+
+            // M5〜M11 自律化・実測回収・バッテリー効率
+            item(key = "autonomy-h") { Heading("自律化と実測・省電力 (M5〜M11)") }
+            item(key = "autonomy") {
+                Group {
+                    val pbSummary = if (cfg.appliedPlaybookVersion > 0) "適用中: v${cfg.appliedPlaybookVersion} (${activePlaybook.routines.size} ルーチン)" else "内蔵最小パック v1 (${activePlaybook.routines.size} ルーチン)"
+                    Item("行動パック (M5)", pbSummary)
+                    if (cfg.appliedPlaybookVersion > 0) {
+                        Item("行動パックを戻す", danger = true) { confirmPlaybookRollback = true }
+                    }
+                    Item("ルーチンを今すぐ試す (M6)", "朝の立ち上げ / 日中仕分け / 夜の棚卸しを実行", accent = true) {
+                        runtime.runManualRoutine("daytime_triage")
+                        runtime.runManualRoutine("sleep")
+                    }
+                    Item(
+                        "バッテリー効率 (M11)",
+                        "${ui.powerMode.label} · 送信 ${ui.syncBatchesToday}/${activePlaybook.budget.maxSyncBatchesPerDay}回 · 起動 ${ui.wakeupsToday}回 · 推定 ${"%.2f".format(ui.estimatedBatteryPct)}%/日 (目標<1.0%)",
+                    )
+                    MeasurementCategory.entries.forEach { cat ->
+                        SwitchItem(
+                            title = cat.label,
+                            value = cat.summary,
+                            checked = cfg.measurementPolicy.isEnabled(cat),
+                        ) { on -> runtime.setMeasurementCategory(cat, on) }
+                    }
+                    Item("D3(通知本文・座標・連絡先・キー入力等)", "常に収集しません(強制ブロック)")
+                    Item("実測データの送信前プレビュー (M9)", "D0〜D2 の集計 JSON を確認", next = true) {
+                        measurementPreview = runtime.previewMeasurementsJson()
+                    }
+                    Item("実測データをすべて削除", danger = true) { confirmClearMeasurements = true }
                 }
             }
 
@@ -338,6 +410,34 @@ internal fun MiniSakiPage(onBack: () -> Unit) {
         eventPreview?.let { json ->
             Sheet("イベント集計データ", onClose = { eventPreview = null }) {
                 Txt(json, Modifier.padding(horizontal = 16.dp))
+            }
+        }
+
+        measurementPreview?.let { json ->
+            Sheet("実測データ 送信前プレビュー", onClose = { measurementPreview = null }) {
+                Txt(json, Modifier.padding(horizontal = 16.dp))
+            }
+        }
+
+        if (confirmPlaybookRollback) {
+            ConfirmSheet(
+                title = "行動パックを戻しますか?",
+                text = "前の版、または内蔵最小行動パックへ切り戻します。",
+                action = "戻す",
+                onClose = { confirmPlaybookRollback = false },
+            ) {
+                scope.launch { runtime.rollbackPlaybook() }
+            }
+        }
+
+        if (confirmClearMeasurements) {
+            ConfirmSheet(
+                title = "実測データをすべて削除しますか?",
+                text = "端末内に保存されている D0〜D2 の実測集計をすべて削除します。",
+                action = "削除",
+                onClose = { confirmClearMeasurements = false },
+            ) {
+                runtime.clearAllMeasurements()
             }
         }
 

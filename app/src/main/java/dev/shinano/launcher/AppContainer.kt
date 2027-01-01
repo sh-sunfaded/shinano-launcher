@@ -30,6 +30,9 @@ import dev.shinano.launcher.data.SettingsRepository
 import dev.shinano.launcher.data.ShortcutRepository
 import dev.shinano.launcher.data.UsageRepository
 import dev.shinano.launcher.data.WallpaperTone
+import dev.shinano.launcher.minisaki.autonomy.AutonomyStateStore
+import dev.shinano.launcher.minisaki.autonomy.MeasurementStore
+import dev.shinano.launcher.minisaki.autonomy.PlaybookStore
 import dev.shinano.launcher.minisaki.data.MiniSakiConfigRepository
 import dev.shinano.launcher.minisaki.data.MiniSakiEventStore
 import dev.shinano.launcher.minisaki.data.MiniSakiLifestyleStore
@@ -136,6 +139,9 @@ object AppContainer {
             context = context,
             configRepo = miniSakiConfig,
             packStore = MiniSakiPackStore(context),
+            playbookStore = PlaybookStore(context),
+            autonomyStore = AutonomyStateStore(context),
+            measurementStore = MeasurementStore(context),
             eventStore = MiniSakiEventStore(context),
             lifestyleStore = MiniSakiLifestyleStore(context, appScope),
             appRepository = appRepository,

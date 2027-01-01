@@ -35,6 +35,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.shinano.launcher.minisaki.autonomy.ActionLogEntry
+import dev.shinano.launcher.minisaki.autonomy.EveningInventoryDraft
+import dev.shinano.launcher.minisaki.autonomy.PendingA2Item
+import dev.shinano.launcher.minisaki.autonomy.VipReplyDraft
 import dev.shinano.launcher.minisaki.domain.FocusGoal
 import dev.shinano.launcher.minisaki.domain.FocusPhase
 import dev.shinano.launcher.minisaki.domain.PreflightSummary
@@ -278,5 +282,129 @@ private fun SheetChip(label: String, bg: Color, onClick: () -> Unit) {
             .padding(horizontal = 14.dp, vertical = 9.dp),
     ) {
         BasicText(label, style = TextStyle(color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+    }
+}
+
+/**
+ * 自律実行インボックス(M6「なんでそうしたの？」・M7 A2 束ね承認・VIP 返信下書き・夜棚卸し)。
+ * 外部作成は必ずここの 1 タップ承認を経由し、メッセージ送信(A3)は絶対に自動実行しない。
+ */
+@Composable
+fun AutonomyInboxSheet(
+    reasonLine: String?,
+    pendingA2: List<PendingA2Item>,
+    vipDrafts: List<VipReplyDraft>,
+    eveningInventory: EveningInventoryDraft?,
+    recentLogs: List<ActionLogEntry>,
+    onApproveA2: (String) -> Unit,
+    onRejectA2: (String) -> Unit,
+    onDeferA2: (String) -> Unit,
+    onCopyVipDraft: (String, String) -> Unit,
+    onAdoptEveningCandidate: (String) -> Unit,
+    onDismissEvening: () -> Unit,
+    onClose: () -> Unit,
+) {
+    SheetBackdrop(onClose) {
+        BasicText("ミニ咲季 行動ログと確認待ち", style = TextStyle(color = SurfaceColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium))
+        reasonLine?.let {
+            Spacer(Modifier.height(8.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF252B40))
+                    .padding(12.dp),
+            ) {
+                BasicText("なんでそうしたの？", style = TextStyle(color = Color(0xFFA9B6FF), fontSize = 12.sp))
+                Spacer(Modifier.height(2.dp))
+                BasicText(it, style = TextStyle(color = SurfaceColors.Text, fontSize = 13.sp, lineHeight = 18.sp))
+            }
+        }
+
+        if (pendingA2.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            BasicText("A2 確認待ち (${pendingA2.size} 件・1タップ承認)", style = TextStyle(color = SurfaceColors.SubText, fontSize = 12.sp))
+            Spacer(Modifier.height(6.dp))
+            pendingA2.take(3).forEach { item ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF252B40))
+                        .padding(12.dp),
+                ) {
+                    BasicText(item.title, style = TextStyle(color = SurfaceColors.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium))
+                    BasicText(item.detail, style = TextStyle(color = SurfaceColors.SubText, fontSize = 12.sp))
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SheetChip("承認", Color(0xFF2E6B4E)) { onApproveA2(item.id) }
+                        SheetChip("あとで", Color(0xFF394466)) { onDeferA2(item.id) }
+                        SheetChip("却下", Color(0xFF6B2D3B)) { onRejectA2(item.id) }
+                    }
+                }
+            }
+        }
+
+        if (vipDrafts.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            BasicText("VIP 返信下書き (自動送信しません)", style = TextStyle(color = SurfaceColors.SubText, fontSize = 12.sp))
+            Spacer(Modifier.height(6.dp))
+            vipDrafts.take(2).forEach { draft ->
+                val firstReply = draft.suggestions.firstOrNull().orEmpty()
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF252B40))
+                        .padding(12.dp),
+                ) {
+                    BasicText("${draft.sender} さんへの下書き", style = TextStyle(color = SurfaceColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                    BasicText(firstReply, style = TextStyle(color = SurfaceColors.SubText, fontSize = 12.sp))
+                    Spacer(Modifier.height(6.dp))
+                    SheetChip("下書きコピーしてアプリを開く", Color(0xFF394466)) { onCopyVipDraft(draft.packageName, firstReply) }
+                }
+            }
+        }
+
+        eveningInventory?.let { inv ->
+            Spacer(Modifier.height(12.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF252B40))
+                    .padding(12.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    BasicText("夜の棚卸し下書き (${inv.dateIso})", style = TextStyle(color = SurfaceColors.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium))
+                    BasicText("閉じる", style = TextStyle(color = Color(0xFFA9B6FF), fontSize = 12.sp), modifier = Modifier.clickable(onClick = onDismissEvening))
+                }
+                Spacer(Modifier.height(4.dp))
+                BasicText(inv.summaryLine, style = TextStyle(color = SurfaceColors.SubText, fontSize = 12.sp))
+                if (inv.tomorrowCandidates.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    inv.tomorrowCandidates.forEach { cand ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            BasicText("・$cand", style = TextStyle(color = SurfaceColors.Text, fontSize = 13.sp), modifier = Modifier.weight(1f))
+                            SheetChip("明日に追加", Color(0xFF2E6B4E)) { onAdoptEveningCandidate(cand) }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (recentLogs.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            BasicText("直近の行動ログ", style = TextStyle(color = SurfaceColors.SubText, fontSize = 12.sp))
+            Spacer(Modifier.height(4.dp))
+            recentLogs.take(4).forEach { log ->
+                BasicText(
+                    text = "[${log.level.name}/${log.outcome}] ${log.action}: ${log.reasonLine}",
+                    style = TextStyle(color = SurfaceColors.SubText, fontSize = 11.sp, lineHeight = 16.sp),
+                )
+            }
+        }
     }
 }

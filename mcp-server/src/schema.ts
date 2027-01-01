@@ -3,6 +3,8 @@ import * as z from "zod/v4";
 /** 方針・集計・メモ・ミニ咲季パックの形(docs/SPEC-M18.md / SPEC-M26.md / ENG-12..17)。知らない項目はすべて拒否する。 */
 export const SCHEMA_VERSION = 1;
 export const PACK_SCHEMA_VERSION = "mini_saki_pack_v1";
+export const PLAYBOOK_SCHEMA_VERSION = "mini_saki_playbook_v1";
+export const MEASUREMENT_SCHEMA_VERSION = "mini_saki_measurement_v1";
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/, "use lowercase letters, digits, '.', '_' or '-'");
 const packageName = z.string().max(200).regex(/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/, "not an Android package name");
@@ -253,6 +255,225 @@ export interface StoredBriefing extends Briefing {
   content_hash: string;
 }
 
+// ---- M5 行動パック(mini_saki_playbook_v1。ENG-18) ----
+
+export const AUTONOMY_LEVELS = ["A0", "A1", "A2"] as const;
+export const SAFE_ACTIONS = new Set([
+  "set_phase",
+  "pick_dialogue",
+  "check_battery",
+  "check_preflight",
+  "check_departure",
+  "check_vip_overdue",
+  "draft_capture_triage",
+  "draft_screenshot_triage",
+  "draft_vip_reply",
+  "draft_evening_review",
+  "record_streak",
+  "audit_dormant",
+  "degrade_low_battery",
+  "batch_sync",
+  "summarize_day",
+  "collect_measurement",
+]);
+export const APPROVAL_ACTIONS = new Set([
+  "propose_external_create",
+  "propose_phase_change",
+  "propose_break",
+  "propose_threshold_adjust",
+  "propose_dormant_cleanup",
+]);
+export const PLAYBOOK_TRIGGERS = [
+  "wake_up",
+  "departure",
+  "daytime_triage",
+  "homecoming",
+  "sleep",
+  "weekly",
+  "low_battery",
+  "manual",
+] as const;
+
+const autonomyLevelEnum = z.enum(AUTONOMY_LEVELS);
+const allowedAction = z.string().refine((a) => SAFE_ACTIONS.has(a) || APPROVAL_ACTIONS.has(a), "action is not in allowlist or is forbidden (A3)");
+const safeAction = z.string().refine((a) => SAFE_ACTIONS.has(a), "fallback action must be a safe A0/A1 action");
+
+const playbookBudgetSchema = z.strictObject({
+  max_interventions_per_day: z.int().min(1).max(5).default(5),
+  max_a2_approvals_per_day: z.int().min(0).max(3).default(3),
+  max_sync_batches_per_day: z.int().min(1).max(6).default(4),
+  battery_target_pct_per_day: z.number().gt(0).lte(1.0).default(1.0),
+  polling_allowed: z.literal(false).default(false),
+  reprompt_cooldown_minutes: z.int().min(5).max(24 * 60).default(30),
+});
+
+const playbookStepSchema = z.strictObject({
+  id,
+  action: allowedAction,
+  level: autonomyLevelEnum.default("A0"),
+  params: z.record(z.string().min(1).max(40), line(160)).default({}),
+  max_retries: z.int().min(0).max(3).default(1),
+  fallback_action: safeAction.optional(),
+});
+
+const playbookRoutineSchema = z
+  .strictObject({
+    id,
+    name: line(80),
+    trigger: z.enum(PLAYBOOK_TRIGGERS),
+    conditions: z.record(z.string().min(1).max(40), line(100)).default({}),
+    max_level: autonomyLevelEnum.default("A1"),
+    steps: z.array(playbookStepSchema).min(1).max(12),
+    fallback_action: safeAction.optional(),
+    cooldown_minutes: z.int().min(0).max(7 * 24 * 60).default(60),
+    priority: z.int().min(0).max(1000).default(50),
+    benefit_score: z.int().min(0).max(100).default(60),
+    interrupt_cost: z.int().min(0).max(100).default(30),
+    report_template: line(140).or(z.literal("")).default(""),
+  })
+  .superRefine((r, ctx) => {
+    const rank = { A0: 0, A1: 1, A2: 2 };
+    for (const d of duplicates(r.steps.map((s) => s.id))) {
+      ctx.addIssue({ code: "custom", path: ["steps"], message: `duplicate step id ${d}` });
+    }
+    r.steps.forEach((s, idx) => {
+      if (APPROVAL_ACTIONS.has(s.action) && s.level !== "A2") {
+        ctx.addIssue({ code: "custom", path: ["steps", idx, "level"], message: `${s.action} requires A2` });
+      }
+      if (rank[s.level] > rank[r.max_level]) {
+        ctx.addIssue({ code: "custom", path: ["steps", idx, "level"], message: `step level ${s.level} exceeds routine max_level ${r.max_level}` });
+      }
+    });
+  });
+
+export const playbookProposalShape = {
+  budget: playbookBudgetSchema.optional(),
+  routines: z.array(playbookRoutineSchema).min(1).max(20),
+};
+
+export const playbookProposalSchema = z.strictObject(playbookProposalShape).superRefine((p, ctx) => {
+  for (const d of duplicates(p.routines.map((r) => r.id))) {
+    ctx.addIssue({ code: "custom", path: ["routines"], message: `duplicate routine id ${d}` });
+  }
+  const totalSteps = p.routines.reduce((sum, r) => sum + r.steps.length, 0);
+  if (totalSteps > 80) ctx.addIssue({ code: "custom", path: ["routines"], message: `too many total steps (${totalSteps} > 80)` });
+});
+
+export type PlaybookProposal = z.infer<typeof playbookProposalSchema>;
+
+export interface Playbook {
+  schema: typeof PLAYBOOK_SCHEMA_VERSION;
+  version: number;
+  note: string;
+  budget: z.infer<typeof playbookBudgetSchema>;
+  routines: z.infer<typeof playbookRoutineSchema>[];
+}
+
+export interface PlaybookManifest {
+  schema: typeof PLAYBOOK_SCHEMA_VERSION;
+  version: number;
+  playbook_sha256: string;
+}
+
+export interface StoredPlaybook {
+  playbook: Playbook;
+  manifest: PlaybookManifest;
+}
+
+// ---- M9 実測回収基盤(mini_saki_measurement_v1。ENG-22) ----
+
+const bandToken = z.string().regex(/^[a-z0-9_]{1,40}$/);
+const COORD_LIKE = /-?\d{1,2}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}/;
+
+const d0MetricsSchema = z.strictObject({
+  routine_success: count.default(0),
+  routine_recovered: count.default(0),
+  routine_failed: count.default(0),
+  interventions: count.default(0),
+  a2_approved: count.default(0),
+  a2_rejected: count.default(0),
+  a2_deferred: count.default(0),
+  wrong_marks: count.default(0),
+  crashes: count.default(0),
+  sync_batches: count.default(0),
+  sync_bytes_kb: count.default(0),
+  wakeup_count: count.default(0),
+  routine_latency_band: bandToken.default("fast_lt_50ms"),
+  shinano_battery_band: bandToken.default("lt_0_5pct"),
+  shinano_memory_band: bandToken.default("100_200mb"),
+});
+
+const d1MetricsSchema = z.strictObject({
+  wake_band: bandToken.default("unknown"),
+  sleep_band: bandToken.default("unknown"),
+  screen_on_by_band: z.record(bandToken, count).default({}),
+  notif_lane_counts: z.record(code, count).default({}),
+  capture_count: count.default(0),
+  streak_best: count.default(0),
+  charging_sessions: count.default(0),
+});
+
+const d2MetricsSchema = z.strictObject({
+  battery_drain_band: bandToken.default("normal"),
+  charge_speed_band: bandToken.default("normal"),
+  storage_free_band: bandToken.default("gt_10gb"),
+  wifi_hours_rounded: z.int().min(0).max(24).default(0),
+  cellular_hours_rounded: z.int().min(0).max(24).default(0),
+  app_usage_by_category_min: z.record(bandToken, count).default({}),
+  top_app_minutes_bucketed: z.record(packageName, count).default({}),
+  dormant_app_count: count.default(0),
+});
+
+export const measurementCategoryEnum = z.enum(["D0", "D1", "D2"]);
+
+export const measurementSchema = z
+  .strictObject({
+    schema: z.literal(MEASUREMENT_SCHEMA_VERSION),
+    idempotency_key: z.string().regex(/^\d{4}-\d{2}-\d{2}:D[012]:\d+$/),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    category: measurementCategoryEnum,
+    policy_version: z.int().min(1),
+    generated_at: z.iso.datetime({ offset: true }),
+    d0: d0MetricsSchema.optional(),
+    d1: d1MetricsSchema.optional(),
+    d2: d2MetricsSchema.optional(),
+  })
+  .superRefine((m, ctx) => {
+    const expected = `${m.date}:${m.category}:${m.policy_version}`;
+    if (m.idempotency_key !== expected) {
+      ctx.addIssue({ code: "custom", path: ["idempotency_key"], message: "idempotency_key must match date:category:policy_version" });
+    }
+    const ok =
+      (m.category === "D0" && m.d0 !== undefined && m.d1 === undefined && m.d2 === undefined) ||
+      (m.category === "D1" && m.d1 !== undefined && m.d0 === undefined && m.d2 === undefined) ||
+      (m.category === "D2" && m.d2 !== undefined && m.d0 === undefined && m.d1 === undefined);
+    if (!ok) ctx.addIssue({ code: "custom", path: ["category"], message: "payload block must match category" });
+    if (COORD_LIKE.test(JSON.stringify(m))) ctx.addIssue({ code: "custom", path: [], message: "raw coordinates forbidden" });
+  });
+
+export const measurementsBatchSchema = z.strictObject({
+  measurements: z.array(measurementSchema).min(1).max(30),
+});
+
+export type Measurement = z.infer<typeof measurementSchema>;
+export type StoredMeasurement = Measurement & { received_at: string };
+
+export const measurementPolicyProposalShape = {
+  d0_enabled: z.boolean().default(true),
+  d1_enabled: z.boolean().default(true),
+  d2_enabled: z.boolean().default(true),
+};
+
+export const measurementPolicyProposalSchema = z.strictObject(measurementPolicyProposalShape);
+export type MeasurementPolicyProposal = z.infer<typeof measurementPolicyProposalSchema>;
+
+export interface StoredMeasurementPolicy extends MeasurementPolicyProposal {
+  version: number;
+  note: string;
+  updated_at: string;
+  content_hash: string;
+}
+
 /** 端末から届いたものの誤り: 送られた文字列を一切返さない(項目名のところに本文が入っていても漏らさない)。 */
 export function describeInputIssues(error: z.ZodError): string[] {
   const known = new Set<PropertyKey>([
@@ -267,6 +488,8 @@ export function describeInputIssues(error: z.ZodError): string[] {
     "captures",
     ...Object.keys(captureSchema.shape),
     ...Object.keys(personaEventsSchema.shape),
+    "measurements",
+    ...Object.keys(measurementSchema.shape),
   ]);
   return error.issues.slice(0, 20).map((i) => `${i.path.map((k) => (typeof k === "number" || known.has(k) ? String(k) : "?")).join(".") || "(root)"}: ${i.code}`);
 }
