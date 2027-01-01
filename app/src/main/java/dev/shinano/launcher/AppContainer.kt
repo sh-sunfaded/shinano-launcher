@@ -9,6 +9,8 @@ import dev.shinano.launcher.data.CaptureStore
 import dev.shinano.launcher.data.DigestAlarm
 import dev.shinano.launcher.data.EditorConfigRepository
 import dev.shinano.launcher.data.FavoritesRepository
+import dev.shinano.launcher.data.ExpressionImages
+import dev.shinano.launcher.data.MiniPersona
 import dev.shinano.launcher.data.MuseSync
 import dev.shinano.launcher.data.PersonaAvatar
 import dev.shinano.launcher.data.PersonaNotifier
@@ -64,6 +66,10 @@ object AppContainer {
         private set
     lateinit var personaAvatar: PersonaAvatar
         private set
+    lateinit var expressionImages: ExpressionImages
+        private set
+    lateinit var miniPersona: MiniPersona
+        private set
     lateinit var memos: CaptureStore
         private set
     lateinit var museSync: MuseSync
@@ -105,10 +111,13 @@ object AppContainer {
         settingsRepository = SettingsRepository(context, appScope)
         editorConfig = EditorConfigRepository(context, appScope)
         personaAvatar = PersonaAvatar(context, appScope)
+        expressionImages = ExpressionImages(context)
+        miniPersona = MiniPersona(context, editorConfig, expressionImages)
         notifBridge = NotifBridge(context, appScope)
         notifEditor = NotifEditor(
             context, settingsRepository, editorConfig, NotifRecordStore(context), PersonaNotifier(context, personaAvatar), notifBridge, DigestAlarm(context),
             labelOf = { pkg -> appRepository.apps.value.firstOrNull { it.packageName == pkg }?.label ?: pkg },
+            miniPersona.shown,
             appScope,
         )
         memos = CaptureStore(context)

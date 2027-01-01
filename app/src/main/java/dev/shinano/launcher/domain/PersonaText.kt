@@ -81,14 +81,18 @@ object PersonaText {
         }
     }
 
-    /** ペルソナカードの一言。同じ日の同じ時間帯は同じものを出す。 */
-    fun greeting(greetings: List<PolicyGreeting>, hour: Int, date: LocalDate): String? {
+    fun greetingsAt(greetings: List<PolicyGreeting>, hour: Int): List<PolicyGreeting> {
         val now = when (hour) {
             in 4..9 -> "morning"
             in 10..17 -> "daytime"
             else -> "night"
         }
-        val list = greetings.filter { it.time == now }
+        return greetings.filter { it.time == now }
+    }
+
+    /** ペルソナカードの一言。同じ日の同じ時間帯は同じものを出す。 */
+    fun greeting(greetings: List<PolicyGreeting>, hour: Int, date: LocalDate): String? {
+        val list = greetingsAt(greetings, hour)
         return if (list.isEmpty()) null else list[Math.floorMod(date.toEpochDay(), list.size.toLong()).toInt()].text
     }
 }

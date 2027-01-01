@@ -15,6 +15,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -22,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.shinano.launcher.AppContainer
+import dev.shinano.launcher.domain.Expression
 import dev.shinano.launcher.domain.PersonaSettings
 import dev.shinano.launcher.domain.PersonaText
 import dev.shinano.launcher.ui.SettingsAppIcon
@@ -65,6 +67,26 @@ private fun PersonaForm(onBack: () -> Unit) {
             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         } catch (_: ActivityNotFoundException) {
             pictureError = "画像を選択できるアプリがありません。"
+        }
+    }
+
+    val moodStopped by AppContainer.miniPersona.stopped.collectAsStateWithLifecycle()
+    val expressions by AppContainer.expressionImages.images.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { AppContainer.expressionImages.load() }
+    var editing by remember { mutableStateOf<Expression?>(null) }
+    var expressionError by remember { mutableStateOf<String?>(null) }
+    // 画像を選ぶ画面から戻るまでに、この画面が作り直されることがある。
+    var pickingFor by rememberSaveable { mutableStateOf<String?>(null) }
+    val pickExpression = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val e = Expression.fromKey(pickingFor)
+        if (uri != null && e != null) scope.launch { expressionError = if (AppContainer.expressionImages.set(e, uri)) null else "画像を読み込めませんでした。" }
+    }
+    fun chooseExpression(e: Expression) {
+        pickingFor = e.key
+        try {
+            pickExpression.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (_: ActivityNotFoundException) {
+            expressionError = "画像を選択できるアプリがありません。"
         }
     }
 
@@ -112,7 +134,35 @@ private fun PersonaForm(onBack: () -> Unit) {
             item(key = "home") {
                 Group {
                     SwitchItem("ホーム画面に表示", "時計の下に表示", config.showCard) { on -> saveEditor { it.copy(showCard = on) } }
+                    if (config.showCard) {
+                        SwitchItem(
+                            "表情と一言を自動で変更",
+                            if (moodStopped) "起動直後にアプリが続けて終了したため、停止しました" else "時間帯、充電、サイレント モードに合わせて変更",
+                            config.cardMood && !moodStopped,
+                        ) { on ->
+                            if (on) AppContainer.miniPersona.resume()
+                            saveEditor { it.copy(cardMood = on) }
+                        }
+                    }
                     if (config.showCard) Item("タップしたときの動作", config.assistantPackage?.let(label) ?: Page.History.title) { pickingApp = true }
+                }
+            }
+            if (config.showCard && config.cardMood && !moodStopped) {
+                item(key = "expressions-title") { Heading("表情の画像") }
+                groupItems(Expression.entries, key = { "e:${it.key}" }) { e ->
+                    val own = expressions[e]
+                    Item(e.label, if (own == null) "未設定" else "設定済み", lead = { Avatar(own ?: image, draft.name, 40.dp) }) {
+                        if (own == null) chooseExpression(e) else editing = e
+                    }
+                }
+                item(key = "expressions-note") { Note(expressionError ?: "未設定の表情では、「画像」で選んだ画像を使用します。", if (expressionError == null) colors.sub else colors.danger) }
+            }
+        }
+        editing?.let { e ->
+            Sheet("表情: ${e.label}", onClose = { editing = null }) {
+                Group {
+                    Item("画像を変更") { editing = null; chooseExpression(e) }
+                    Item("画像を削除", danger = true) { editing = null; scope.launch { AppContainer.expressionImages.clear(e) } }
                 }
             }
         }

@@ -589,6 +589,7 @@ class HomeViewModel : ViewModel() {
     fun refreshListenerEnabled() {
         notifs.refreshEnabled()
         AppContainer.notifEditor.refreshCard()
+        AppContainer.miniPersona.refresh()
     }
 
     /** ペルソナカード(M23)を押したときに開くアプリを開く。選んでいない・開けないときは false。 */

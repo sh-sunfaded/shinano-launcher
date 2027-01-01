@@ -11,6 +11,7 @@
         <exclude domain="database" path="notif_editor.db-wal" />
         <exclude domain="database" path="notif_editor.db-shm" />
         <exclude domain="sharedpref" path="muse_connection.xml" />
+        <exclude domain="sharedpref" path="persona_mood.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="captures.db" />
@@ -22,5 +23,6 @@
         <exclude domain="database" path="notif_editor.db-wal" />
         <exclude domain="database" path="notif_editor.db-shm" />
         <exclude domain="sharedpref" path="muse_connection.xml" />
+        <exclude domain="sharedpref" path="persona_mood.xml" />
     </device-transfer>
 </data-extraction-rules>

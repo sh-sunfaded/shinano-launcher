@@ -15,6 +15,7 @@ import dev.shinano.launcher.domain.DigestState
 import dev.shinano.launcher.domain.EditorConfig
 import dev.shinano.launcher.domain.EditorReport
 import dev.shinano.launcher.domain.EditorRules
+import dev.shinano.launcher.domain.Expression
 import dev.shinano.launcher.domain.Lane
 import dev.shinano.launcher.domain.NotifFacts
 import dev.shinano.launcher.domain.NotifMode
@@ -39,8 +40,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.ZonedDateTime
 
-/** ホームのペルソナカード(SPEC-M18 M23)。 */
-data class PersonaCardState(val name: String, val line: String, val waiting: Int)
+/** ホームのペルソナカード(SPEC-M18 M23)。[expression] は、表情を変えないときは null(SPEC-M27)。 */
+data class PersonaCardState(val name: String, val line: String, val waiting: Int, val expression: Expression? = null)
 
 /**
  * 通知の編集長(SPEC-M18)。通知を判定して控え、モードが許すときだけ、言い換え・まとめ・記録だけを実行する。
@@ -56,6 +57,7 @@ class NotifEditor(
     private val bridge: NotifBridge,
     private val alarm: DigestAlarm,
     private val labelOf: (String) -> String,
+    mood: StateFlow<MiniPersona.Shown?>,
     scope: CoroutineScope,
 ) {
     private sealed interface Event {
@@ -75,8 +77,9 @@ class NotifEditor(
 
     val changes: StateFlow<Int> get() = store.changes
 
-    val card: StateFlow<PersonaCardState?> = combine(configs.config, store.changes.map { store.waiting().size }, clock) { c, waiting, now ->
+    val card: StateFlow<PersonaCardState?> = combine(configs.config, store.changes.map { store.waiting().size }, clock, mood) { c, waiting, now, mood ->
         if (!c.showCard) return@combine null
+        if (mood != null) return@combine PersonaCardState(c.persona.name, mood.text, waiting, mood.expression)
         val greeting = PersonaText.greeting(c.policy?.content?.persona?.greetings.orEmpty(), now.hour, now.toLocalDate())
         PersonaCardState(c.persona.name, greeting ?: "お知らせは、わたしが見ておくわ。", waiting)
     }.flowOn(Dispatchers.IO).stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)

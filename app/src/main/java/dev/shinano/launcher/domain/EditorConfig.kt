@@ -67,6 +67,8 @@ data class EditorConfig(
     /** 断った方針の版 → 理由の符号。 */
     val declined: Map<Int, String> = emptyMap(),
     val showCard: Boolean = false,
+    /** カードの表情と一言を、時間帯・充電・サイレント モードに合わせて変える(SPEC-M27)。 */
+    val cardMood: Boolean = true,
     /** ペルソナカードを押したときに開くアプリ。 */
     val assistantPackage: String? = null,
 ) {
