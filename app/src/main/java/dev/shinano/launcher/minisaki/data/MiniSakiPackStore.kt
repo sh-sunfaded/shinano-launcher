@@ -40,15 +40,21 @@ class MiniSakiPackStore(context: Context) {
     private val _expressions = MutableStateFlow<Map<Expression, Bitmap>>(emptyMap())
     val expressions: StateFlow<Map<Expression, Bitmap>> = _expressions
 
+    /** Muse 連携パックに含まれる共有シート専用アイコン `share_icon.png`(任意・ENG-29)。 */
+    private val _shareIcon = MutableStateFlow<Bitmap?>(null)
+    val shareIcon: StateFlow<Bitmap?> = _shareIcon
+
     /** ロード時検証: 破損・改ざん・スキーマ不一致なら内蔵パックへフォールバック。 */
     suspend fun load(): DialoguePack = withContext(Dispatchers.IO) {
         val loaded = readVerifiedDir(activeDir)
         if (loaded != null) {
             _activePack.value = loaded.first
             _expressions.value = loadBitmaps(activeDir, loaded.second)
+            _shareIcon.value = loadOptionalImage(activeDir, DialoguePackValidator.SHARE_ICON_KEY, loaded.second)
         } else {
             _activePack.value = BuiltInDialoguePack.pack
             _expressions.value = emptyMap()
+            _shareIcon.value = null
         }
         _pendingPack.value = readVerifiedDir(pendingDir)?.first
         _activePack.value
@@ -78,6 +84,7 @@ class MiniSakiPackStore(context: Context) {
         _pendingPack.value = null
         _activePack.value = verified.first
         _expressions.value = loadBitmaps(activeDir, verified.second)
+        _shareIcon.value = loadOptionalImage(activeDir, DialoguePackValidator.SHARE_ICON_KEY, verified.second)
         verified.first
     }
 
@@ -95,10 +102,12 @@ class MiniSakiPackStore(context: Context) {
             previousDir.deleteRecursively()
             _activePack.value = prev.first
             _expressions.value = loadBitmaps(activeDir, prev.second)
+            _shareIcon.value = loadOptionalImage(activeDir, DialoguePackValidator.SHARE_ICON_KEY, prev.second)
         } else {
             activeDir.deleteRecursively()
             _activePack.value = BuiltInDialoguePack.pack
             _expressions.value = emptyMap()
+            _shareIcon.value = null
         }
         _activePack.value
     }
@@ -111,9 +120,9 @@ class MiniSakiPackStore(context: Context) {
         val manifestJson = if (manifestFile.isFile) runCatching { manifestFile.readText(Charsets.UTF_8) }.getOrNull() else null
         val exprDir = File(dir, "expressions")
         val actualHashes = if (manifestJson != null && exprDir.isDirectory) {
-            Expression.entries.mapNotNull { expr ->
-                val f = File(exprDir, "${expr.key}.png")
-                if (f.isFile) expr.key to DialoguePackValidator.sha256Hex(f.readBytes()) else null
+            DialoguePackValidator.allowedPackImageKeys.mapNotNull { key ->
+                val f = File(exprDir, "$key.png")
+                if (f.isFile) key to DialoguePackValidator.sha256Hex(f.readBytes()) else null
             }.toMap()
         } else {
             null
@@ -143,6 +152,14 @@ class MiniSakiPackStore(context: Context) {
         return result
     }
 
+    private fun loadOptionalImage(dir: File, key: String, manifest: PackManifest?): Bitmap? {
+        val file = File(File(dir, "expressions"), "$key.png")
+        if (!file.isFile || file.length() > MAX_EXPR_BYTES) return null
+        val expectedHash = manifest?.expressions?.get(key)
+        if (expectedHash != null && DialoguePackValidator.sha256Hex(file.readBytes()) != expectedHash) return null
+        return runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull()
+    }
+
     private fun writeDirAtomic(dir: File, packJson: String, manifestJson: String?, expressions: Map<String, ByteArray>) {
         val tmp = File(root, "${dir.name}.tmp")
         tmp.deleteRecursively()
@@ -152,7 +169,7 @@ class MiniSakiPackStore(context: Context) {
         if (expressions.isNotEmpty()) {
             val exprDir = File(tmp, "expressions").apply { mkdirs() }
             for ((key, bytes) in expressions) {
-                if (key in DialoguePackValidator.allowedExpressions && bytes.size <= MAX_EXPR_BYTES) {
+                if (key in DialoguePackValidator.allowedPackImageKeys && bytes.size <= MAX_EXPR_BYTES) {
                     File(exprDir, "$key.png").writeBytes(bytes)
                 }
             }

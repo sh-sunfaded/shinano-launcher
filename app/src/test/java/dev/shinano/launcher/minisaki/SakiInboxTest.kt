@@ -7,12 +7,22 @@ import dev.shinano.launcher.minisaki.autonomy.ApprovalDecisionPayload
 import dev.shinano.launcher.minisaki.autonomy.ApprovalQueueCodec
 import dev.shinano.launcher.minisaki.autonomy.ApprovalQueueItem
 import dev.shinano.launcher.minisaki.autonomy.TriageDestination
+import dev.shinano.launcher.minisaki.domain.BuiltInDialoguePack
+import dev.shinano.launcher.minisaki.domain.DialoguePack
+import dev.shinano.launcher.minisaki.domain.DialoguePackValidator
+import dev.shinano.launcher.minisaki.domain.PackCheckResult
+import dev.shinano.launcher.minisaki.domain.PackManifest
+import dev.shinano.launcher.minisaki.domain.ShareIconSelection
+import dev.shinano.launcher.minisaki.domain.ShareIconSource
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.UUID
 
 /**
@@ -174,5 +184,117 @@ class SakiInboxTest {
         assertTrue(TriageDestination.REPLY_DRAFT.alwaysConfirm)
         assertFalse(TriageDestination.TASK.alwaysConfirm)
         assertFalse(TriageDestination.NOTE.alwaysConfirm)
+    }
+
+    // ---- ENG-29: 共有シート専用アイコン分離と公開リポジトリ保護 ----
+
+    @Test
+    fun eng29_shareActivityUsesDedicatedIconAndKeepsAppIconUnchanged() {
+        val repoRoot = resolveRepoRoot()
+        val manifest = File(repoRoot, "app/src/main/AndroidManifest.xml").readText()
+        // アプリ本体のアイコンは変えない
+        assertTrue(manifest.contains("""android:icon="@mipmap/ic_launcher""""))
+        assertTrue(manifest.contains("""android:roundIcon="@mipmap/ic_launcher_round""""))
+        // MainActivity に Direct Share(Sharing Shortcuts)の meta-data がある
+        assertTrue(manifest.contains("""android:name="android.app.shortcuts""""))
+        assertTrue(manifest.contains("""android:resource="@xml/shortcuts""""))
+        // ShareCaptureActivity に共有先専用アイコンを指定する
+        val shareStart = manifest.indexOf("""android:name=".minisaki.ui.ShareCaptureActivity"""")
+        assertTrue(shareStart > 0)
+        val shareBlock = manifest.substring(shareStart, manifest.indexOf("</activity>", shareStart))
+        assertTrue(shareBlock.contains("""android:icon="@mipmap/ic_share_saki""""))
+        assertTrue(shareBlock.contains("""android:roundIcon="@mipmap/ic_share_saki_round""""))
+        assertTrue(shareBlock.contains("""android:name="android.intent.category.BROWSABLE""""))
+
+        // shortcuts.xml が ShareCaptureActivity の text/*・image/* share-target を宣言している
+        val shortcutsXml = File(repoRoot, "app/src/main/res/xml/shortcuts.xml").readText()
+        assertTrue(shortcutsXml.contains("dev.shinano.launcher.minisaki.ui.ShareCaptureActivity"))
+        assertTrue(shortcutsXml.contains(ShareIconSelection.SHARE_CATEGORY))
+        assertTrue(shortcutsXml.contains("""android:mimeType="text/*""""))
+        assertTrue(shortcutsXml.contains("""android:mimeType="image/*""""))
+    }
+
+    @Test
+    fun eng29_shareIconSelectionPrefersMusePackAndComputesAdaptiveLayout() {
+        // 優先順位: pack share_icon > pack normal > user normal > user avatar > app fallback
+        assertEquals(
+            ShareIconSource.PACK_SHARE_ICON,
+            ShareIconSelection.selectSource(hasPackShareIcon = true, hasPackNormal = true, hasUserNormal = true, hasUserAvatar = true),
+        )
+        assertEquals(
+            ShareIconSource.PACK_NORMAL_EXPRESSION,
+            ShareIconSelection.selectSource(hasPackShareIcon = false, hasPackNormal = true, hasUserNormal = true, hasUserAvatar = true),
+        )
+        assertEquals(
+            ShareIconSource.USER_NORMAL_EXPRESSION,
+            ShareIconSelection.selectSource(hasPackShareIcon = false, hasPackNormal = false, hasUserNormal = true, hasUserAvatar = true),
+        )
+        assertEquals(
+            ShareIconSource.USER_PERSONA_AVATAR,
+            ShareIconSelection.selectSource(hasPackShareIcon = false, hasPackNormal = false, hasUserNormal = false, hasUserAvatar = true),
+        )
+        assertEquals(
+            ShareIconSource.APP_FALLBACK,
+            ShareIconSelection.selectSource(hasPackShareIcon = false, hasPackNormal = false, hasUserNormal = false, hasUserAvatar = false),
+        )
+
+        // 透過 432px foreground 相当(四隅が透明)は余白 0 で全面描画
+        val transparentLayout = ShareIconSelection.computeLayout(intArrayOf(0, 0, 0, 0))
+        assertTrue(transparentLayout.transparentForeground)
+        assertEquals(0, transparentLayout.drawInsetPx)
+
+        // 不透明正方形顔画像は安全圏(156px)に収まる余白 30px を取る
+        val opaqueLayout = ShareIconSelection.computeLayout(intArrayOf(255, 255, 255, 255))
+        assertFalse(opaqueLayout.transparentForeground)
+        assertEquals((216 - 156) / 2, opaqueLayout.drawInsetPx)
+    }
+
+    @Test
+    fun eng29_dialoguePackValidatorAcceptsShareIconKeyWithSha256() {
+        val packJson = Json { encodeDefaults = true }.encodeToString(DialoguePack.serializer(), BuiltInDialoguePack.pack)
+        val fakePng = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val hash = DialoguePackValidator.sha256Hex(fakePng)
+        val manifest = PackManifest(
+            version = BuiltInDialoguePack.pack.version,
+            packSha256 = DialoguePackValidator.sha256Hex(packJson),
+            expressions = mapOf("normal" to hash, DialoguePackValidator.SHARE_ICON_KEY to hash),
+        )
+        val manifestJson = Json { encodeDefaults = true }.encodeToString(PackManifest.serializer(), manifest)
+
+        val ok = DialoguePackValidator.validate(
+            packJson,
+            manifestJson,
+            mapOf("normal" to hash, DialoguePackValidator.SHARE_ICON_KEY to hash),
+        )
+        assertTrue("expected Ok, got $ok", ok is PackCheckResult.Ok)
+
+        val mismatch = DialoguePackValidator.validate(
+            packJson,
+            manifestJson,
+            mapOf("normal" to hash, DialoguePackValidator.SHARE_ICON_KEY to "0".repeat(64)),
+        )
+        assertTrue("expected Rejected, got $mismatch", mismatch is PackCheckResult.Rejected)
+    }
+
+    @Test
+    fun eng29_gitignoreProtectsPrivateIconAssetsAndMainResHasNoOfficialImages() {
+        val repoRoot = resolveRepoRoot()
+        val gitignore = File(repoRoot, ".gitignore").readText()
+        assertTrue(gitignore.contains("local-assets/"))
+        assertTrue(gitignore.contains("**/saki-icon-*.png"))
+        assertTrue(gitignore.contains("**/saki-adaptive-*.png"))
+
+        val mainRes = File(repoRoot, "app/src/main/res")
+        val leaked = mainRes.walkTopDown()
+            .filter { it.isFile }
+            .map { it.name.lowercase() }
+            .filter { it.contains("saki-icon") || it.contains("saki-adaptive") || it.contains("ic_share_saki") }
+            .toList()
+        assertTrue("公開リソースに非公開アイコン素材が混入しています: $leaked", leaked.isEmpty())
+    }
+
+    private fun resolveRepoRoot(): File {
+        val cwd = File(System.getProperty("user.dir") ?: ".")
+        return if (File(cwd, "app/src/main/AndroidManifest.xml").isFile) cwd else cwd.parentFile
     }
 }

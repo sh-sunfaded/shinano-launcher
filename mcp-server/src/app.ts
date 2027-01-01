@@ -3,14 +3,14 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createMcpServer } from "./mcp.ts";
 import {
-  EXPRESSIONS,
+  PACK_IMAGE_KEYS,
   approvalDecisionsBatchSchema,
   capturesSchema,
   describeInputIssues,
   measurementsBatchSchema,
   personaEventsSchema,
   reportSchema,
-  type ExpressionKey,
+  type PackImageKey,
 } from "./schema.ts";
 import { InvalidImageError, type Store } from "./store.ts";
 
@@ -122,10 +122,10 @@ export function createApp(store: Store, tokens: Tokens): Server {
     }
     if (req.method === "GET" && path.startsWith("/v1/pack/expressions/")) {
       const rawName = path.slice("/v1/pack/expressions/".length).replace(/\.png$/, "");
-      if (!(EXPRESSIONS as readonly string[]).includes(rawName)) throw new HttpError(404, "not found");
+      if (!(PACK_IMAGE_KEYS as readonly string[]).includes(rawName)) throw new HttpError(404, "not found");
       const versionParam = parsedUrl.searchParams.get("version");
       const version = versionParam && /^\d+$/.test(versionParam) ? Number(versionParam) : undefined;
-      const expr = await store.packExpression(rawName as ExpressionKey, version);
+      const expr = await store.packExpression(rawName as PackImageKey, version);
       if (!expr) throw new HttpError(404, "not found");
       res.writeHead(200, {
         "cache-control": "no-store",

@@ -316,19 +316,19 @@ function validSlots() {
 // 最小の有効 PNG ヘッダ付きダミーバイト列
 const TINY_PNG_B64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52]).toString("base64");
 
-test("mini-saki pack: proposal with expressions reaches launcher with ETag and sha256", async () => {
+test("mini-saki pack: proposal with expressions and share_icon reaches launcher with ETag and sha256", async () => {
   assert.equal((await launcher("/v1/pack")).status, 204);
   await muse(async (call) => {
     const res = await call("propose_pack", {
       base_version: 0,
       note: "台詞パック v1 提案",
       slots: validSlots(),
-      expressions: { normal: TINY_PNG_B64, victory: TINY_PNG_B64 },
+      expressions: { normal: TINY_PNG_B64, victory: TINY_PNG_B64, share_icon: TINY_PNG_B64 },
     });
     assert.ok(!res.error, res.text);
     const parsed = JSON.parse(res.text);
     assert.equal(parsed.version, 1);
-    assert.deepEqual(parsed.expressions.sort(), ["normal", "victory"]);
+    assert.deepEqual(parsed.expressions.sort(), ["normal", "share_icon", "victory"]);
     assert.deepEqual(JSON.parse((await call("list_pack_versions")).text), [1]);
   });
 
@@ -338,12 +338,18 @@ test("mini-saki pack: proposal with expressions reaches launcher with ETag and s
   assert.equal(body.pack.schema, "mini_saki_pack_v1");
   assert.equal(body.pack.version, 1);
   assert.ok(body.manifest.expressions.normal);
+  assert.ok(body.manifest.expressions.share_icon);
   assert.equal((await launcher("/v1/pack", { headers: { "if-none-match": res.headers.get("etag")! } })).status, 304);
 
   const pngRes = await launcher("/v1/pack/expressions/normal?version=1");
   assert.equal(pngRes.status, 200);
   assert.equal(pngRes.headers.get("content-type"), "image/png");
   assert.equal(pngRes.headers.get("x-content-sha256"), body.manifest.expressions.normal);
+
+  const shareIconRes = await launcher("/v1/pack/expressions/share_icon?version=1");
+  assert.equal(shareIconRes.status, 200);
+  assert.equal(shareIconRes.headers.get("content-type"), "image/png");
+  assert.equal(shareIconRes.headers.get("x-content-sha256"), body.manifest.expressions.share_icon);
   assert.equal((await launcher("/v1/pack/expressions/unknown")).status, 404);
 });
 

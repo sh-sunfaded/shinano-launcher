@@ -219,6 +219,11 @@ export const EXPRESSIONS = [
 export type ExpressionKey = (typeof EXPRESSIONS)[number];
 const expressionEnum = z.enum(EXPRESSIONS);
 
+/** パックに同梱できる画像キー: 8 表情 + 任意の共有シート専用アイコン `share_icon`(ENG-29)。 */
+export const PACK_IMAGE_KEYS = [...EXPRESSIONS, "share_icon"] as const;
+export type PackImageKey = (typeof PACK_IMAGE_KEYS)[number];
+const packImageKeyEnum = z.enum(PACK_IMAGE_KEYS);
+
 const dialogueLineSchema = z.strictObject({
   id,
   text: line(140).refine((s) => s.trim() !== "", "blank"),
@@ -240,10 +245,10 @@ export const dialogueSlotsSchema = z
     for (const d of duplicates(ids)) ctx.addIssue({ code: "custom", path: ["slots"], message: `duplicate line id ${d}` });
   });
 
-/** 表情 PNG(base64、最大約 1.5MB/枚)。 */
+/** 表情 PNG および共有シート専用アイコン `share_icon`(base64、最大約 1.5MB/枚)。 */
 export const expressionUploadSchema = z
   .partialRecord(
-    expressionEnum,
+    packImageKeyEnum,
     z
       .string()
       .min(16)
@@ -271,7 +276,7 @@ export interface PackManifest {
   schema: typeof PACK_SCHEMA_VERSION;
   version: number;
   pack_sha256: string;
-  expressions: Partial<Record<ExpressionKey, string>>;
+  expressions: Partial<Record<PackImageKey, string>>;
 }
 
 export interface StoredPack {

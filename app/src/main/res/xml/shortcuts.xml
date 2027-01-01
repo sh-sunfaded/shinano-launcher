@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ENG-29: Muse 連携で同期した咲季の顔アイコンを共有シート(Direct Share)へ動的に反映するための share-target 宣言。 -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="dev.shinano.launcher.minisaki.ui.ShareCaptureActivity">
+        <data android:mimeType="text/plain" />
+        <data android:mimeType="text/*" />
+        <data android:mimeType="image/*" />
+        <category android:name="dev.shinano.launcher.category.SHARE_SAKI" />
+    </share-target>
+</shortcuts>

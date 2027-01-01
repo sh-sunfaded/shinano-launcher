@@ -58,8 +58,13 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- ENG-29: 共有シート(Direct Share)の動的ターゲット宣言(Muse 連携で受け取った咲季の顔アイコンを表示)。 -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- 設定画面(SPEC-v0.2 第4節・ST5)。長押しシートと全アプリ一覧の `○` セクションから開く。
@@ -78,10 +83,12 @@
             android:name=".service.DigestReceiver"
             android:exported="false" />
 
-        <!-- 咲季に投げる箱(ENG-14 / ENG-25 / ENG-27 / ENG-28): テキスト・URL・明示共有画像(ACTION_SEND)。新規権限なし。 -->
+        <!-- 咲季に投げる箱(ENG-14 / ENG-25 / ENG-27 / ENG-28 / ENG-29): テキスト・URL・明示共有画像(ACTION_SEND)。新規権限なし。 -->
         <activity
             android:name=".minisaki.ui.ShareCaptureActivity"
             android:exported="true"
+            android:icon="@mipmap/ic_share_saki"
+            android:roundIcon="@mipmap/ic_share_saki_round"
             android:label="@string/share_to_saki_label"
             android:theme="@style/Theme.ShinanoLauncher"
             android:excludeFromRecents="true"

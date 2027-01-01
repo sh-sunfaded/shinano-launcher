@@ -92,3 +92,6 @@ Linear の寄稿(ENG-12 設計書 v0.1、ENG-13 M1、ENG-14 M2、ENG-15 M3、ENG
   - 端末側で長辺 1280px 以下・上限 300KB の JPEG へ再圧縮し **EXIF(GPS 等の D3 情報)を完全除去**。
   - 保持期限: 未処理画像は最大 **3 日(72 時間)**、仕分け後(`ack_captures`)は画像バイナリを **即時削除**。
   - 画像内テキストの読み取りは第三者 OCR へ送らず、プロデューサー管理下の `shinano-mcp` 経由で本体の花海咲季が `get_capture_image` で直接読み取る。
+- **共有シート専用アイコン（ENG-29）**
+  - Muse 連携の台詞パック同期（`propose_pack` の任意 `expressions.share_icon`、または既存の `expressions.normal`）で端末へ承認適用された顔 PNG を、Android Sharing Shortcuts（Direct Share: `res/xml/shortcuts.xml` + `ShareShortcutPublisher`）へ自動公開し、Firefox 等の共有シート最上段に「咲季に投げる」として表示する（再ビルド不要・新規権限なし・公開リポジトリへの公式画像混入なし）。
+  - 優先順位: `pack.share_icon` → `pack.normal` → ユーザー設定の `normal` 表情 → ペルソナ画像 → `@mipmap/ic_share_saki` フォールバック（ビルド時のローカル素材上書きにも対応）。

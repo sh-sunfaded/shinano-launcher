@@ -4,6 +4,8 @@ import { join } from "node:path";
 import {
   EXPLICIT_CONFIRM_DESTINATIONS,
   EXPRESSIONS,
+  PACK_IMAGE_KEYS,
+  type PackImageKey,
   PACK_SCHEMA_VERSION,
   PLAYBOOK_SCHEMA_VERSION,
   SCHEMA_VERSION,
@@ -170,7 +172,7 @@ export class Store {
     return pack && manifest ? { pack, manifest } : null;
   }
 
-  async packExpression(name: ExpressionKey, version?: number): Promise<{ bytes: Buffer; sha256: string } | null> {
+  async packExpression(name: PackImageKey, version?: number): Promise<{ bytes: Buffer; sha256: string } | null> {
     const v = version ?? (await this.packVersions())[0];
     if (v === undefined) return null;
     try {
@@ -190,9 +192,9 @@ export class Store {
       const versionDir = join(this.#dir, "packs", String(version));
       const exprDir = join(versionDir, "expressions");
 
-      const decodedExpressions = new Map<ExpressionKey, Buffer>();
+      const decodedExpressions = new Map<PackImageKey, Buffer>();
       if (proposal.expressions) {
-        for (const key of EXPRESSIONS) {
+        for (const key of PACK_IMAGE_KEYS) {
           const b64 = proposal.expressions[key];
           if (!b64) continue;
           const buf = Buffer.from(b64, "base64");
@@ -210,7 +212,7 @@ export class Store {
         slots: proposal.slots,
       };
       const packJson = JSON.stringify(pack);
-      const expressionHashes: Partial<Record<ExpressionKey, string>> = {};
+      const expressionHashes: Partial<Record<PackImageKey, string>> = {};
       for (const [key, buf] of decodedExpressions) expressionHashes[key] = sha256(buf);
 
       const manifest: PackManifest = {

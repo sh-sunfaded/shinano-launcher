@@ -75,6 +75,7 @@ class AppRepository(context: Context) {
 
     private fun enumerate(): List<AppEntry> =
         launcherApps.getActivityList(null, user)
+            .filterNot { it.applicationInfo.packageName == appContext.packageName } // 自アプリは全アプリ一覧の末尾専用セクション(IX8)で扱う
             .distinctBy { it.applicationInfo.packageName } // 起動口が複数あるアプリも 1 件(AppEntry は packageName 単位)
             .map {
                 val label = it.label.toString()

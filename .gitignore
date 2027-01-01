@@ -26,3 +26,8 @@ docs/niagara-notes.md
 
 # IDE の設定(個人の環境。コミットしない)
 /.idea/
+
+# 共有シート専用アイコン等の非公開ローカル素材(公式イラスト由来のためコミット禁止・ENG-29)
+local-assets/
+**/saki-icon-*.png
+**/saki-adaptive-*.png

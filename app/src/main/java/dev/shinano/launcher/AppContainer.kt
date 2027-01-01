@@ -39,10 +39,13 @@ import dev.shinano.launcher.minisaki.data.MiniSakiEventStore
 import dev.shinano.launcher.minisaki.data.MiniSakiLifestyleStore
 import dev.shinano.launcher.minisaki.data.MiniSakiPackStore
 import dev.shinano.launcher.minisaki.data.MiniSakiRuntime
+import dev.shinano.launcher.minisaki.data.ShareShortcutPublisher
+import dev.shinano.launcher.minisaki.domain.Expression as MiniSakiExpression
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -105,6 +108,8 @@ object AppContainer {
         private set
     lateinit var miniSaki: MiniSakiRuntime
         private set
+    lateinit var shareShortcutPublisher: ShareShortcutPublisher
+        private set
 
     val isInitialized: Boolean get() = initialized
 
@@ -154,6 +159,8 @@ object AppContainer {
             onSyncApprovals = { appScope.launch { museSync.syncApprovals() } },
         )
         museSync = MuseSync(context, editorConfig, notifEditor::report, memos, { settingsRepository.read().museMemo }, appScope, miniSaki)
+        shareShortcutPublisher = ShareShortcutPublisher(context)
+        observeShareShortcutIcon()
         backupManager = BackupManager(favoritesRepository, hiddenAppsRepository, popupConfigRepository, settingsRepository, usageRepository, appRepository, customIcons, editorConfig)
         wallpaperTone = WallpaperTone(context, appScope, settingsRepository.settings)
         mediaMonitor = MediaMonitor(context, appScope, settingsRepository.settings, notifBridge.listenerEnabled)
@@ -178,6 +185,48 @@ object AppContainer {
 
     /** 画面を閉じても最後まで終わらせたい保存・通信。 */
     fun launchInApp(block: suspend () -> Unit) { appScope.launch { block() } }
+
+    /**
+     * ENG-29: Muse 連携パックの `share_icon` / `normal` 表情、またはユーザー選択画像の変化を監視し、
+     * 共有シート(Direct Share)の「咲季に投げる」アイコンを自動更新する。
+     */
+    private fun observeShareShortcutIcon() {
+        appScope.launch(Dispatchers.IO) {
+            runCatching { expressionImages.load() }
+            runCatching { miniSaki.packStore.load() }
+            combine(
+                miniSaki.packStore.shareIcon,
+                miniSaki.packStore.expressions,
+                expressionImages.images,
+                personaAvatar.image,
+                editorConfig.config,
+            ) { packShareIcon, packExprs, userExprs, avatar, editorCfg ->
+                ShareShortcutInputs(
+                    packShareIcon = packShareIcon,
+                    packNormal = packExprs[MiniSakiExpression.NORMAL],
+                    userNormal = userExprs[dev.shinano.launcher.domain.Expression.NORMAL],
+                    userAvatar = avatar,
+                    personaName = editorCfg.persona.name,
+                )
+            }.collect { inputs ->
+                shareShortcutPublisher.publish(
+                    packShareIcon = inputs.packShareIcon,
+                    packNormal = inputs.packNormal,
+                    userNormal = inputs.userNormal,
+                    userAvatar = inputs.userAvatar,
+                    personaName = inputs.personaName,
+                )
+            }
+        }
+    }
+
+    private data class ShareShortcutInputs(
+        val packShareIcon: android.graphics.Bitmap?,
+        val packNormal: android.graphics.Bitmap?,
+        val userNormal: android.graphics.Bitmap?,
+        val userAvatar: android.graphics.Bitmap?,
+        val personaName: String,
+    )
 
     /** 6.6: アンインストール済みの pkg は起動時に除外して保存し直す。 */
     private fun pruneUninstalledFavorites() {

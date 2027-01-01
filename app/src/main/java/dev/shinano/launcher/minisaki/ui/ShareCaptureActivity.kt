@@ -129,6 +129,7 @@ class ShareCaptureActivity : ComponentActivity() {
                         val res = AppContainer.saveMemo(capture)
                         if (res == MemoResult.Saved) {
                             AppContainer.miniSaki.recordInputEvent(if (isCallMemo) MiniSakiEventType.CALL_CAPTURE else MiniSakiEventType.SHARE_CAPTURE)
+                            AppContainer.shareShortcutPublisher.reportUsed()
                         }
                         res
                     },

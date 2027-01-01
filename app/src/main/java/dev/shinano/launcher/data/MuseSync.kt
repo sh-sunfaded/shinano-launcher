@@ -262,7 +262,7 @@ class MuseSync(
                 val exprBytes = LinkedHashMap<String, ByteArray>()
                 if (manifest != null) {
                     for (exprKey in manifest.expressions.keys) {
-                        if (exprKey !in DialoguePackValidator.allowedExpressions) continue
+                        if (exprKey !in DialoguePackValidator.allowedPackImageKeys) continue
                         val png = request("$url/v1/pack/expressions/$exprKey?version=${manifest.version}", key) {
                             if (responseCode == 200) inputStream.use { LimitedRead.readAtMost(it, MAX_EXPR_BYTES) } else null
                         }

@@ -59,8 +59,12 @@ object DialoguePackValidator {
     private val sha256Pattern = Regex("^[0-9a-f]{64}$")
     private val urlPattern = Regex("https?:|www\\.", RegexOption.IGNORE_CASE)
 
+    const val SHARE_ICON_KEY = "share_icon"
+
     val requiredSlots: Set<String> = DialogueSlot.entries.mapTo(LinkedHashSet()) { it.key }
     val allowedExpressions: Set<String> = Expression.entries.mapTo(LinkedHashSet()) { it.key }
+    /** 表情 8 種 + 任意の共有シート専用アイコン `share_icon`(ENG-29)。 */
+    val allowedPackImageKeys: Set<String> = allowedExpressions + SHARE_ICON_KEY
 
     fun sha256Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
@@ -131,7 +135,7 @@ object DialoguePackValidator {
                 return PackCheckResult.Rejected(pack.version, "PACK_HASH_MISMATCH")
             }
             for ((exprKey, hash) in manifest.expressions) {
-                if (exprKey !in allowedExpressions || !sha256Pattern.matches(hash)) {
+                if (exprKey !in allowedPackImageKeys || !sha256Pattern.matches(hash)) {
                     return PackCheckResult.Rejected(pack.version, "INVALID_EXPRESSION_HASH", exprKey)
                 }
                 if (expressionHashes != null && expressionHashes[exprKey] != hash) {
