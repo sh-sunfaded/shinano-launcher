@@ -78,12 +78,17 @@ object Captures {
     @Serializable
     private data class Response(val accepted: List<String>)
 
-    /** 単一の http(s) URL であれば `"url"`、それ以外は `"text"` を返す(ENG-25)。 */
+    /**
+     * 単一の http(s) URL、またはブラウザ共有の「タイトル + 改行 + http(s) URL」(2行) であれば `"url"`、
+     * それ以外は `"text"` を返す(ENG-25 / ENG-28)。
+     */
     fun detectKind(text: String): String {
-        val trimmed = text.trim()
-        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return KIND_TEXT
-        if (!trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true)) return KIND_TEXT
-        val host = runCatching { URI(trimmed).host }.getOrNull()
+        val lines = text.trim().lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.isEmpty() || lines.size > 2) return KIND_TEXT
+        val candidate = lines.last()
+        if (candidate.any { it.isWhitespace() }) return KIND_TEXT
+        if (!candidate.startsWith("http://", ignoreCase = true) && !candidate.startsWith("https://", ignoreCase = true)) return KIND_TEXT
+        val host = runCatching { URI(candidate).host }.getOrNull()
         return if (!host.isNullOrBlank()) KIND_URL else KIND_TEXT
     }
 
