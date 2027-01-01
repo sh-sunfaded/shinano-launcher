@@ -13,6 +13,7 @@ import dev.shinano.launcher.domain.LimitedRead
 import dev.shinano.launcher.domain.PolicyCheck
 import dev.shinano.launcher.domain.PolicyResult
 import dev.shinano.launcher.domain.ServerUrl
+import dev.shinano.launcher.minisaki.autonomy.ApprovalQueueCodec
 import dev.shinano.launcher.minisaki.autonomy.MeasurementPolicy
 import dev.shinano.launcher.minisaki.autonomy.PlaybookValidator
 import dev.shinano.launcher.minisaki.data.MiniSakiRuntime
@@ -110,7 +111,10 @@ class MuseSync(
             val due = System.currentTimeMillis() - s.lastAt !in 0 until INTERVAL_MS
             val ms = miniSaki
             val allowBgSync = ms == null || !ms.uiState.value.enabled || ms.canSyncBatch(manual = false)
-            if (due && allowBgSync) sync(manual = false) else if (allowBgSync) sendMemos()
+            if (due && allowBgSync) sync(manual = false) else if (allowBgSync) {
+                sendMemos()
+                if (ms != null && ms.pendingApprovalDecisions().isNotEmpty()) syncApprovals()
+            }
         }
     }
 
@@ -138,6 +142,18 @@ class MuseSync(
         }
     }
 
+    /** M27b: 承認キューの決定送信＋承認待ちカード取得だけを行う(1タップ承認直後など)。 */
+    suspend fun syncApprovals() = withContext(Dispatchers.IO) {
+        val ms = miniSaki ?: return@withContext
+        mutex.withLock {
+            val url = _status.value.url ?: return@withLock
+            attempt {
+                val key = readKeyOrFail()
+                exchangeApprovals(url, key, ms)
+            }
+        }
+    }
+
     /** 未送信のメモを、送らずにすべて消す。送信中なら、終わるのを待つ。 */
     suspend fun discardMemos() = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -159,10 +175,9 @@ class MuseSync(
         "サーバに接続できませんでした"
     }
 
-    /** サーバが受け取ったと答えた分だけを、端末から消す。 */
+    /** サーバが受け取ったと答えた分だけを、端末から消す。共有シート経由(ENG-25/ENG-27)は検索メモ設定にかかわらず送信する。 */
     private suspend fun exchangeMemos(url: String) {
-        if (!memosEnabled()) return
-        val waiting = memos.all()
+        val waiting = memos.allForUpload(includeSearchMemos = memosEnabled())
         if (waiting.isEmpty()) return
         val key = readKeyOrFail()
         for (batch in Captures.batches(waiting)) {
@@ -330,8 +345,49 @@ class MuseSync(
             }
         }
 
+        // 7. M27b: 承認キューの決定送信・承認待ちカード取得
+        syncedBytes += exchangeApprovals(url, key, runtime)
+
         // M11: D0 自己実測へバッチ回数と通信量を記録
         runtime.recordSyncBatch(syncedBytes)
+    }
+
+    private suspend fun exchangeApprovals(url: String, key: String, runtime: MiniSakiRuntime): Long {
+        var bytes = 0L
+        val pendingDecisions = runtime.pendingApprovalDecisions()
+        if (pendingDecisions.isNotEmpty()) {
+            val body = ApprovalQueueCodec.encodeDecisionsBatch(pendingDecisions)
+            bytes += body.size
+            val accepted = request("$url/v1/approvals/decisions", key) {
+                post(body)
+                when (responseCode) {
+                    200 -> inputStream.use { LimitedRead.readAtMost(it, MAX_RESPONSE) }?.decodeToString()?.let { ApprovalQueueCodec.decodeAccepted(it, pendingDecisions) }
+                    404 -> null
+                    else -> throw failure(responseCode)
+                }
+            }
+            if (!accepted.isNullOrEmpty()) {
+                runtime.markApprovalDecisionsSynced(accepted)
+                prefs.edit { remove(APPROVALS_ETAG) }
+            }
+        }
+
+        val approvalsPayload = request("$url/v1/approvals", key) {
+            prefs.getString(APPROVALS_ETAG, null)?.let { setRequestProperty("If-None-Match", it) }
+            when (responseCode) {
+                200 -> inputStream.use { LimitedRead.readAtMost(it, PolicyCheck.MAX_BYTES) }?.decodeToString() to getHeaderField("ETag")
+                204, 304, 404 -> null
+                else -> throw failure(responseCode)
+            }
+        }
+        if (approvalsPayload != null && approvalsPayload.first != null) {
+            bytes += approvalsPayload.first!!.toByteArray().size
+            ApprovalQueueCodec.decodeApprovals(approvalsPayload.first!!)?.let { list ->
+                runtime.replaceServerApprovalCards(list)
+                prefs.edit { putString(APPROVALS_ETAG, approvalsPayload.second) }
+            }
+        }
+        return bytes
     }
 
     private suspend fun receive(text: String?, etag: String?): String {
@@ -425,6 +481,7 @@ class MuseSync(
         const val BRIEFING_ETAG = "briefing_etag"
         const val PLAYBOOK_ETAG = "playbook_etag"
         const val MPOL_ETAG = "mpol_etag"
+        const val APPROVALS_ETAG = "approvals_etag"
         const val LAST = "last_at"
         const val MESSAGE = "message"
     }

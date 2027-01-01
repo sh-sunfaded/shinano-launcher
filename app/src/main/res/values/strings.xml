@@ -59,6 +59,6 @@
     <string name="select_widget_desc">アプリを開かずに情報を確認できます。</string>
     <string name="select_widget_count_one">ウィジェット 1 個</string>
     <string name="select_widget_count_many">ウィジェット %1$d 個</string>
-    <string name="share_to_saki_label">咲季に送る</string>
+    <string name="share_to_saki_label">咲季に投げる</string>
     <string name="nfc_phase_label">ミニ咲季フェーズ切替</string>
 </resources>

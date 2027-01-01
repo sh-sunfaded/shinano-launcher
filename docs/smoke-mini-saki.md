@@ -66,4 +66,9 @@
   - チップタップで `AutonomyInboxSheet` が開き、「なんでそうしたの？」理由 1 行・夜の棚卸し下書き・直近の行動ログ(`[A0/OK]`, `[A1/OK]`)が表示されることを確認。
   - M9 「実測データの送信前プレビュー」で `mini_saki_measurement_v1` JSON を確認(実機確認で `d1: null` 出力を検出し `explicitNulls = false` へ修正＋回帰テスト追加)。
   - 一連の操作で `logcat` にクラッシュ・例外 0 件。
-- 未確認(実環境条件が必要): 実通話終了トリガー、実スクリーンショット撮影バブル、自宅ルータ切替による帰宅/外出、カレンダー予定 5 分前・単発測位、Muse サーバからの実 `propose_pack` / `propose_playbook` / `POST /v1/measurements` 同期。
+- ○ M27a〜M27c 咲季に投げる箱 (ENG-25〜ENG-27):
+  - `ACTION_SEND`(`text/plain` および `image/jpeg`)がいずれも `ShareCaptureActivity`(「咲季に投げる」)へ解決されることを実機で確認。
+  - URL 共有時に種別バッジ `URL` と任意意図チップ(`やって` / `覚えて` / `返信考えて` / `あとで`)が表示・トグルでき、画像共有時に欠損 URI でもクラッシュせず安全にブロックされることを確認。
+  - 既存端末の `captures.db` がスキーマ v2(`kind`, `intent_hint`, `from_share`, `image_path`, `image_mime`, `image_sha256`)へ無停止マイグレーションされたことを確認(`logcat` エラー 0 件)。
+  - 承認キュー(`GET /v1/approvals`・`POST /v1/approvals/decisions`・MCP `propose_triage` / `get_approval_queue` / `mark_approval_executed`)と画像保持期限(仕分け後即時削除・未処理 3 日)は MCP 統合テスト 24 件および Android 単体テスト 344 件で検証済み。
+- 未確認(実環境条件が必要): 実通話終了トリガー、実スクリーンショット撮影バブル、自宅ルータ切替による帰宅/外出、カレンダー予定 5 分前・単発測位、実 Cloud Run 経由での `propose_triage` カード承認往復。

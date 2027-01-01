@@ -30,6 +30,7 @@ import dev.shinano.launcher.data.SettingsRepository
 import dev.shinano.launcher.data.ShortcutRepository
 import dev.shinano.launcher.data.UsageRepository
 import dev.shinano.launcher.data.WallpaperTone
+import dev.shinano.launcher.minisaki.autonomy.ApprovalQueueStore
 import dev.shinano.launcher.minisaki.autonomy.AutonomyStateStore
 import dev.shinano.launcher.minisaki.autonomy.MeasurementStore
 import dev.shinano.launcher.minisaki.autonomy.PlaybookStore
@@ -142,6 +143,7 @@ object AppContainer {
             playbookStore = PlaybookStore(context),
             autonomyStore = AutonomyStateStore(context),
             measurementStore = MeasurementStore(context),
+            approvalStore = ApprovalQueueStore(context),
             eventStore = MiniSakiEventStore(context),
             lifestyleStore = MiniSakiLifestyleStore(context, appScope),
             appRepository = appRepository,
@@ -149,6 +151,7 @@ object AppContainer {
             usageRepository = usageRepository,
             captureStore = memos,
             onSendMemos = { appScope.launch { museSync.sendMemos() } },
+            onSyncApprovals = { appScope.launch { museSync.syncApprovals() } },
         )
         museSync = MuseSync(context, editorConfig, notifEditor::report, memos, { settingsRepository.read().museMemo }, appScope, miniSaki)
         backupManager = BackupManager(favoritesRepository, hiddenAppsRepository, popupConfigRepository, settingsRepository, usageRepository, appRepository, customIcons, editorConfig)

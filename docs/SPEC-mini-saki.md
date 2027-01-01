@@ -73,3 +73,22 @@ Linear の寄稿(ENG-12 設計書 v0.1、ENG-13 M1、ENG-14 M2、ENG-15 M3、ENG
 - **M11 バッテリー効率 (ENG-24)**:
   - ポーリングループを廃止し、イベント駆動（画面 ON / ホーム復帰 / 充電 / 電池変化 / 通知）＋デバウンスに統一。
   - 低電池縮退: 20% 以下で間隔 3 倍＋自動送信停止、10% 以下で緊急以外停止。送信バッチは 1 日最大 4 回・充電中＋Wi-Fi 優先、通知リスナーにハッシュ重複排除を導入し、消費増分 1%/日未満を D0 で自己実測する。
+
+## 咲季に投げる箱拡張 (ENG-25〜ENG-27 / M27a〜M27c)
+
+- **M27a 共有シート入口＋意図チップ (ENG-25)**
+  - 他アプリから `ACTION_SEND`(`text/plain`)で「咲季に投げる」へテキスト・URL を投入できる(新規権限なし)。
+  - 任意の意図チップ(`やって` / `覚えて` / `返信考えて` / `あとで`)を付けられる(押さなくてもよい)。
+  - キャプチャ封筒は `id`(冪等キー)・`kind`(`text` / `url` / `image`)・`text`/`body`・`intent_hint`(任意)・`created_at`(epoch millis)。`source` は既定で送らない。
+  - 端末 SQLite へ即保存し、送信は後追い。サーバ受領確認(`accepted`)後に端末控えを消す既存順序を維持する(オフライン対応)。
+- **M27b 承認キュー (ENG-26)**
+  - 状態遷移: `inbox` → `triaged` → `awaiting_approval` → `approved` / `rejected` → `executed` → `acked`。
+  - MCP `propose_triage` / `get_approval_queue` / `mark_approval_executed` とランチャー API `GET /v1/approvals`・`POST /v1/approvals/decisions` を追加。
+  - スマホの承認カードでミニ咲季の表情と一言つきで **承認 / 修正 / 破棄** を 1 タップ決定。Linear 作成・予定変更・返信下書き等の A3 相当は毎回確認必須。
+  - 既定では介入予算(表出 5 回/日・承認 3 回/日)内で夜の棚卸しに束ね、急ぎ(`urgent=true`)だけ即時表出。
+  - 承認したものだけ `mark_approval_executed` で実行確定でき、二重実行および却下案の再提案をサーバ側・端末側双方で拒否する。承認率と `wrong` は D0 実測へ自動集計する。
+- **M27c 画像共有 (ENG-27)**
+  - `ACTION_SEND`(`image/*`)経由の明示共有のみ(新規権限なし・スクショ自動監視なし)。
+  - 端末側で長辺 1280px 以下・上限 300KB の JPEG へ再圧縮し **EXIF(GPS 等の D3 情報)を完全除去**。
+  - 保持期限: 未処理画像は最大 **3 日(72 時間)**、仕分け後(`ack_captures`)は画像バイナリを **即時削除**。
+  - 画像内テキストの読み取りは第三者 OCR へ送らず、プロデューサー管理下の `shinano-mcp` 経由で本体の花海咲季が `get_capture_image` で直接読み取る。

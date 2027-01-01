@@ -21,6 +21,11 @@
     <exclude domain="database" path="mini_saki_measurements.db-journal" />
     <exclude domain="database" path="mini_saki_measurements.db-wal" />
     <exclude domain="database" path="mini_saki_measurements.db-shm" />
+    <exclude domain="database" path="mini_saki_approvals.db" />
+    <exclude domain="database" path="mini_saki_approvals.db-journal" />
+    <exclude domain="database" path="mini_saki_approvals.db-wal" />
+    <exclude domain="database" path="mini_saki_approvals.db-shm" />
+    <exclude domain="file" path="capture_images" />
     <exclude domain="sharedpref" path="muse_connection.xml" />
     <exclude domain="sharedpref" path="persona_mood.xml" />
 </full-backup-content>

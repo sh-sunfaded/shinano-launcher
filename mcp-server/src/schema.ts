@@ -108,22 +108,84 @@ export const reportSchema = z.strictObject({
 export type Report = z.infer<typeof reportSchema>;
 export type StoredReport = Report & { received_at: string };
 
-/** メモ(docs/SPEC-M26.md)。時刻は、端末と同じ epoch millis。長さは、端末と同じ UTF-16 の数。 */
-export const captureSchema = z.strictObject({
-  id: z.uuid().toLowerCase(),
-  text: z.string().min(1).max(2000).refine((s) => s.trim() !== "", "blank"),
-  created_at: z.int().min(0).max(8.64e15),
-});
+/** メモ・咲季に投げる箱(docs/SPEC-M26.md / ENG-25 / ENG-27)。時刻は epoch millis。source は既定で送らない。 */
+export const captureKind = z.enum(["text", "url", "image"]);
+export type CaptureKind = z.infer<typeof captureKind>;
+
+export const intentHint = z.enum(["do", "remember", "reply", "later"]);
+export type IntentHint = z.infer<typeof intentHint>;
+
+export const captureImageMime = z.enum(["image/jpeg", "image/png", "image/webp"]);
+export type CaptureImageMime = z.infer<typeof captureImageMime>;
+
+export const captureSchema = z
+  .strictObject({
+    id: z.uuid().toLowerCase(),
+    kind: captureKind.default("text"),
+    text: z.string().max(2000).optional(),
+    body: z.string().max(2000).optional(),
+    intent_hint: intentHint.optional(),
+    image_mime: captureImageMime.optional(),
+    image_b64: z
+      .string()
+      .min(16)
+      .max(520_000)
+      .regex(/^[A-Za-z0-9+/=\r\n]+$/, "invalid base64")
+      .optional(),
+    image_sha256: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+    created_at: z.int().min(0).max(8.64e15),
+  })
+  .superRefine((c, ctx) => {
+    const content = (c.body ?? c.text ?? "").trim();
+    if (c.text !== undefined && c.body !== undefined && c.text !== c.body) {
+      ctx.addIssue({ code: "custom", path: ["body"], message: "text and body must match" });
+    }
+    if (c.kind === "image") {
+      if (!c.image_mime || !c.image_b64) {
+        ctx.addIssue({ code: "custom", path: ["image_b64"], message: "image capture requires image_mime and image_b64" });
+      }
+    } else {
+      if (content === "") {
+        ctx.addIssue({ code: "custom", path: ["text"], message: "blank" });
+      }
+      if (c.image_mime || c.image_b64 || c.image_sha256) {
+        ctx.addIssue({ code: "custom", path: ["image_b64"], message: "image fields are only allowed for kind=image" });
+      }
+    }
+  });
 
 export const capturesSchema = z.strictObject({ captures: z.array(captureSchema).min(1).max(30) });
 
 export type Capture = z.infer<typeof captureSchema>;
+export type CaptureInput = z.input<typeof captureSchema>;
 
-/** 仕分けた先。 */
-export const disposition = z.enum(["task", "linear", "memory_draft", "note", "discard"]);
+/** 仕分けた先(M26 + M27b 拡張)。 */
+export const disposition = z.enum(["task", "linear", "memory_draft", "reply_draft", "calendar_draft", "note", "discard"]);
 export type Disposition = z.infer<typeof disposition>;
 
-export type StoredCapture = Capture & { received_at: number; acked_at?: number; disposition?: Disposition };
+/** 承認キューの状態遷移(ENG-26)。 */
+export const approvalState = z.enum(["inbox", "triaged", "awaiting_approval", "approved", "rejected", "executed", "acked"]);
+export type ApprovalState = z.infer<typeof approvalState>;
+
+export const EXPLICIT_CONFIRM_DESTINATIONS = new Set<Disposition>(["linear", "calendar_draft", "reply_draft"]);
+
+export type StoredCapture = {
+  id: string;
+  kind: CaptureKind;
+  text: string;
+  body: string;
+  intent_hint?: IntentHint;
+  image_mime?: CaptureImageMime;
+  image_sha256?: string;
+  image_deleted_at?: number;
+  created_at: number;
+  received_at: number;
+  acked_at?: number;
+  disposition?: Disposition;
+};
 
 // ---- ミニ咲季 台詞パック v1 + 表情素材(ENG-15 / ENG-17) ----
 
@@ -474,6 +536,69 @@ export interface StoredMeasurementPolicy extends MeasurementPolicyProposal {
   content_hash: string;
 }
 
+// ---- M27b 承認キュー(ENG-26: inbox -> triaged -> awaiting_approval -> approved/rejected -> executed -> acked) ----
+
+export const triageProposalShape = {
+  capture_id: z.uuid().toLowerCase(),
+  destination: disposition.describe("Where to route this capture after producer approval."),
+  card_prompt: line(120).describe("Short Japanese prompt on the approval card (e.g. 'タスクにする？')."),
+  title: line(120).describe("Short Japanese summary title for the card."),
+  draft_body: z.string().max(2000).default("").describe("Draft content (task detail, reply draft, memory note, etc.)."),
+  expression: expressionEnum.default("normal"),
+  saki_line: line(140).describe("Mini-Saki one-line comment shown with the expression."),
+  urgent: z.boolean().default(false).describe("False bundles into evening inventory within daily budget; true surfaces immediately within budget."),
+  a3_action: z
+    .boolean()
+    .default(false)
+    .describe("Set true for send/delete/purchase/contract/schedule change. A3 actions are never executed without explicit producer approval."),
+};
+
+export const triageProposalSchema = z.strictObject(triageProposalShape);
+export type TriageProposal = z.infer<typeof triageProposalSchema>;
+
+export const approvalDecisionSchema = z.strictObject({
+  approval_id: z.string().min(1).max(80),
+  decision: z.enum(["approve", "edit", "reject"]),
+  edited_title: z.string().min(1).max(120).optional(),
+  edited_body: z.string().max(2000).optional(),
+  edited_destination: disposition.optional(),
+  wrong: z.boolean().default(false),
+  decided_at: z.int().min(0).max(8.64e15),
+});
+
+export const approvalDecisionsBatchSchema = z.strictObject({
+  decisions: z.array(approvalDecisionSchema).min(1).max(30),
+});
+
+export type ApprovalDecision = z.infer<typeof approvalDecisionSchema>;
+
+export interface StoredApproval {
+  id: string;
+  capture_id: string;
+  state: ApprovalState;
+  destination: Disposition;
+  card_prompt: string;
+  title: string;
+  draft_body: string;
+  expression: ExpressionKey;
+  saki_line: string;
+  urgent: boolean;
+  requires_explicit_confirm: boolean;
+  idempotency_tag: string;
+  created_at: number;
+  updated_at: number;
+  decision?: "approve" | "edit" | "reject";
+  edited_title?: string;
+  edited_body?: string;
+  edited_destination?: Disposition;
+  wrong?: boolean;
+  decided_at?: number;
+  external_ref?: string;
+  executed_at?: number;
+  acked_at?: number;
+  history: { state: ApprovalState; at: number }[];
+}
+
 /** 端末から届いたものの誤り: 送られた文字列を一切返さない(項目名のところに本文が入っていても漏らさない)。 */
 export function describeInputIssues(error: z.ZodError): string[] {
   const known = new Set<PropertyKey>([
@@ -490,6 +615,8 @@ export function describeInputIssues(error: z.ZodError): string[] {
     ...Object.keys(personaEventsSchema.shape),
     "measurements",
     ...Object.keys(measurementSchema.shape),
+    "decisions",
+    ...Object.keys(approvalDecisionSchema.shape),
   ]);
   return error.issues.slice(0, 20).map((i) => `${i.path.map((k) => (typeof k === "number" || known.has(k) ? String(k) : "?")).join(".") || "(root)"}: ${i.code}`);
 }

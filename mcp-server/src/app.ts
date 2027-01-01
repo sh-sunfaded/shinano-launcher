@@ -2,8 +2,17 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createMcpServer } from "./mcp.ts";
-import { EXPRESSIONS, capturesSchema, describeInputIssues, measurementsBatchSchema, personaEventsSchema, reportSchema, type ExpressionKey } from "./schema.ts";
-import type { Store } from "./store.ts";
+import {
+  EXPRESSIONS,
+  approvalDecisionsBatchSchema,
+  capturesSchema,
+  describeInputIssues,
+  measurementsBatchSchema,
+  personaEventsSchema,
+  reportSchema,
+  type ExpressionKey,
+} from "./schema.ts";
+import { InvalidImageError, type Store } from "./store.ts";
 
 export interface Tokens {
   launcher: string;
@@ -11,6 +20,7 @@ export interface Tokens {
 }
 
 const MAX_BODY = 512 * 1024;
+const MAX_CAPTURE_BODY = 768 * 1024;
 const MAX_MCP_BODY = 16 * 1024 * 1024;
 
 class HttpError extends Error {
@@ -84,10 +94,25 @@ export function createApp(store: Store, tokens: Tokens): Server {
       return send(res, 204);
     }
     if (route === "POST /v1/captures") {
-      // ランチャー用のキーでできるのは、メモを入れることだけ。読むのは Muse だけ。
-      const body = capturesSchema.safeParse(await readJson(req));
+      // ランチャー用のキーでできるのは、メモ・共有アイテムを入れることだけ。読むのは Muse だけ。
+      const body = capturesSchema.safeParse(await readJson(req, MAX_CAPTURE_BODY));
       if (!body.success) return send(res, 422, { error: "invalid captures", issues: describeInputIssues(body.error) });
-      return send(res, 200, { accepted: await store.addCaptures(body.data.captures) });
+      try {
+        return send(res, 200, { accepted: await store.addCaptures(body.data.captures) });
+      } catch (e) {
+        if (e instanceof InvalidImageError) return send(res, 422, { error: "invalid image", issues: ["image_b64: invalid"] });
+        throw e;
+      }
+    }
+    if (route === "GET /v1/approvals") {
+      const { items, content_hash } = await store.pendingApprovals();
+      const etag = `"apr-${content_hash.slice(0, 16)}"`;
+      return req.headers["if-none-match"] === etag ? send(res, 304, undefined, { etag }) : send(res, 200, { approvals: items }, { etag });
+    }
+    if (route === "POST /v1/approvals/decisions") {
+      const body = approvalDecisionsBatchSchema.safeParse(await readJson(req));
+      if (!body.success) return send(res, 422, { error: "invalid approval decisions", issues: describeInputIssues(body.error) });
+      return send(res, 200, { accepted: await store.applyApprovalDecisions(body.data.decisions) });
     }
     if (route === "GET /v1/pack") {
       const stored = await store.pack();

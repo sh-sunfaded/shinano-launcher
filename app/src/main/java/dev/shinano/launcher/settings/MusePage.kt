@@ -110,8 +110,8 @@ internal fun MusePage(onBack: () -> Unit) {
                             }
                         }
                         if (unsent > 0) {
-                            Item("未送信のメモ", listOfNotNull("$unsent 件", status.memoError.takeIf { settings.museMemo }).joinToString("\n"))
-                            if (status.url != null && settings.museMemo) Item("今すぐ送信", accent = true) { AppContainer.launchInApp { sync.sendMemos() } }
+                            Item("未送信のメモ", listOfNotNull("$unsent 件", status.memoError).joinToString("\n"))
+                            if (status.url != null) Item("今すぐ送信", accent = true) { AppContainer.launchInApp { sync.sendMemos() } }
                             Item("未送信のメモを削除", danger = true) { confirmDeleteMemos = true }
                         }
                     }
