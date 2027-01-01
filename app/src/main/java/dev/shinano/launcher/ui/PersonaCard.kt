@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.shinano.launcher.data.PersonaCardState
+import dev.shinano.launcher.minisaki.autonomy.PowerMode
 import dev.shinano.launcher.minisaki.domain.Expression
 import dev.shinano.launcher.minisaki.domain.FocusPhase
 import dev.shinano.launcher.minisaki.domain.MiniSakiUiState
@@ -54,6 +55,7 @@ fun PersonaCard(
     expressions: Map<Expression, Bitmap> = emptyMap(),
     onOpenControls: (() -> Unit)? = null,
     onOpenReview: (() -> Unit)? = null,
+    onOpenAutonomyInbox: (() -> Unit)? = null,
 ) {
     val tone = LocalHomeTone.current
     val noIndication = remember { MutableInteractionSource() }
@@ -96,6 +98,7 @@ fun PersonaCard(
                 add(state.name)
                 if (state.waiting > 0) add("未配信 ${state.waiting} 件")
                 if (activeMini != null && activeMini.focusPhase != FocusPhase.NORMAL) add(activeMini.focusPhase.label)
+                if (activeMini != null && activeMini.powerMode != PowerMode.NORMAL) add(activeMini.powerMode.label)
                 if (activeMini != null && activeMini.streakDays > 0) add("🔥${activeMini.streakDays}日")
             }
             BasicText(
@@ -112,8 +115,24 @@ fun PersonaCard(
                 overflow = TextOverflow.Ellipsis,
             )
             if (activeMini != null) {
+                // M6: ルーチン実行結果 1 行 + 必要ならボタン 1 つ(「確認 ○件」または「なんで？」)
+                activeMini.routineResultLine?.let { resultLine ->
+                    Spacer(Modifier.height(3.dp))
+                    BasicText(
+                        text = resultLine,
+                        style = TextStyle(color = tone.text, fontSize = 12.sp, shadow = tone.shadow),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 val activeGoals = activeMini.focusGoals.count { !it.done }
                 val chips = buildList {
+                    when {
+                        activeMini.pendingA2Count > 0 -> add("確認 ${activeMini.pendingA2Count} 件" to onOpenAutonomyInbox)
+                        activeMini.vipDraftCount > 0 -> add("返信下書き ${activeMini.vipDraftCount} 件" to onOpenAutonomyInbox)
+                        activeMini.eveningInventory != null -> add("夜の棚卸し" to onOpenAutonomyInbox)
+                        activeMini.routineReasonLine != null -> add("なんで？" to onOpenAutonomyInbox)
+                    }
                     activeMini.badge?.let { add(it to onOpenControls) }
                     if (activeGoals > 0) add("勝負 $activeGoals 件" to onOpenControls)
                     if (activeMini.dueReviews > 0) add("復習 ${activeMini.dueReviews} 枚" to onOpenReview)
