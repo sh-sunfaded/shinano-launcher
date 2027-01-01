@@ -95,12 +95,28 @@ import dev.shinano.launcher.domain.Overlay
 import dev.shinano.launcher.domain.BarAppearance
 import dev.shinano.launcher.domain.CustomIconRules
 import dev.shinano.launcher.domain.Tone
+import dev.shinano.launcher.minisaki.domain.ReviewScheduler
+import dev.shinano.launcher.minisaki.ui.FocusGoalsSheet
+import dev.shinano.launcher.minisaki.ui.PreflightBanner
+import dev.shinano.launcher.minisaki.ui.ReviewCardSheet
+import dev.shinano.launcher.minisaki.ui.ScreenshotBubble
 import dev.shinano.launcher.settings.SettingsActivity
 import kotlinx.coroutines.flow.first
 
 @Composable
 fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val miniSaki by AppContainer.miniSaki.uiState.collectAsStateWithLifecycle()
+    val miniSakiExpressions by AppContainer.miniSaki.expressions.collectAsStateWithLifecycle()
+    val lifestyle by AppContainer.miniSaki.lifestyleStore.snapshot.collectAsStateWithLifecycle()
+    var showMiniSakiControls by rememberSaveable { mutableStateOf(false) }
+    var showMiniSakiReview by rememberSaveable { mutableStateOf(false) }
+
+    // ENG-12 7: ミニ咲季の初期化はホーム初回描画後に遅延実行し、起動時クラッシュループからホームを守る。
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        AppContainer.miniSaki.startAfterFirstFrame()
+    }
     // 壁紙に応じた色調(SPEC-M16)。補間した色を `LocalHomeTone` で、壁紙の上に直接描く要素へ配る。
     val wallpaperTone by AppContainer.wallpaperTone.tone.collectAsStateWithLifecycle()
     val homeTone = animatedHomeTone(wallpaperTone)
@@ -320,6 +336,14 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             onMediaPlayPause = viewModel::mediaPlayPause,
             onMediaNext = viewModel::mediaNext,
             onPersonaCard = { if (!viewModel.openAssistant()) context.startActivity(SettingsActivity.historyIntent(context)) },
+            miniSaki = miniSaki,
+            miniSakiExpressions = miniSakiExpressions,
+            onOpenMiniSakiControls = { showMiniSakiControls = true },
+            onOpenMiniSakiReview = { showMiniSakiReview = true },
+            onDismissPreflight = { AppContainer.miniSaki.dismissPreflight() },
+            onScreenshotSaveMemo = { AppContainer.miniSaki.handleScreenshotSaveMemo() },
+            onScreenshotReviewLater = { AppContainer.miniSaki.handleScreenshotReviewLater() },
+            onScreenshotDismiss = { AppContainer.miniSaki.dismissScreenshotBubble() },
             contentPadding = PaddingValues(
                 start = HomeMetrics.ColumnStart,
                 end = HomeMetrics.ColumnEnd,
@@ -499,6 +523,39 @@ fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 }
             }
         }
+
+        // ミニ咲季 コントロールシート(M1/M4: フェーズ切替・勝負どころ・誤検知報告)。
+        if (showMiniSakiControls && miniSaki.enabled) {
+            OnDarkSurface {
+                FocusGoalsSheet(
+                    phase = miniSaki.focusPhase,
+                    streakDays = miniSaki.streakDays,
+                    goals = miniSaki.focusGoals,
+                    hasLastEvent = miniSaki.lastEventType != null,
+                    dueReviews = miniSaki.dueReviews,
+                    onSelectPhase = { AppContainer.miniSaki.setPhase(it) },
+                    onToggleGoal = { AppContainer.miniSaki.toggleFocusGoal(it) },
+                    onAddGoal = { AppContainer.miniSaki.addLocalFocusGoal(it) },
+                    onRemoveGoal = { AppContainer.miniSaki.removeFocusGoal(it) },
+                    onMarkWrong = { AppContainer.miniSaki.markLastEventWrong() },
+                    onOpenReview = { showMiniSakiControls = false; showMiniSakiReview = true },
+                    onOpenSettings = { showMiniSakiControls = false; SettingsActivity.start(context) },
+                    onClose = { showMiniSakiControls = false },
+                )
+            }
+        }
+
+        // ミニ咲季 復習カードシート(M4: 間隔反復)。
+        if (showMiniSakiReview && miniSaki.enabled) {
+            val dueCards = remember(lifestyle.reviewCards) { ReviewScheduler.due(lifestyle.reviewCards, System.currentTimeMillis()) }
+            OnDarkSurface {
+                ReviewCardSheet(
+                    dueCards = dueCards,
+                    onGrade = { id, grade -> AppContainer.miniSaki.gradeReviewCard(id, grade) },
+                    onClose = { showMiniSakiReview = false },
+                )
+            }
+        }
     }
     }
 }
@@ -539,6 +596,14 @@ private fun FavoritesList(
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
     onPersonaCard: () -> Unit,
+    miniSaki: dev.shinano.launcher.minisaki.domain.MiniSakiUiState,
+    miniSakiExpressions: Map<dev.shinano.launcher.minisaki.domain.Expression, android.graphics.Bitmap>,
+    onOpenMiniSakiControls: () -> Unit,
+    onOpenMiniSakiReview: () -> Unit,
+    onDismissPreflight: () -> Unit,
+    onScreenshotSaveMemo: () -> Unit,
+    onScreenshotReviewLater: () -> Unit,
+    onScreenshotDismiss: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -548,12 +613,42 @@ private fun FavoritesList(
     LazyColumn(state = listState, modifier = modifier, contentPadding = contentPadding) {
         // 先頭要素は時計ブロック(HM1)。スクロールで一緒に流れる。
         item(key = "clock") { ClockBlock(showBattery = state.settings.showBattery) }
-        // ペルソナカード(M23): 時計ブロックの直下。
-        state.personaCard?.let { card ->
+        // ペルソナカード(M23 / ミニ咲季統合): 時計ブロックの直下。
+        val cardState = state.personaCard ?: if (miniSaki.enabled) {
+            dev.shinano.launcher.data.PersonaCardState("ミニ咲季", miniSaki.line, 0)
+        } else {
+            null
+        }
+        cardState?.let { card ->
             item(key = "persona") {
                 val avatar by AppContainer.personaAvatar.image.collectAsStateWithLifecycle()
-                val expressions by AppContainer.expressionImages.images.collectAsStateWithLifecycle()
-                PersonaCard(card, card.expression?.let { expressions[it] } ?: avatar, onPersonaCard)
+                val m27Expressions by AppContainer.expressionImages.images.collectAsStateWithLifecycle()
+                PersonaCard(
+                    state = card,
+                    avatar = card.expression?.let { m27Expressions[it] } ?: avatar,
+                    onClick = onPersonaCard,
+                    miniSaki = miniSaki,
+                    expressions = miniSakiExpressions,
+                    onOpenControls = onOpenMiniSakiControls,
+                    onOpenReview = onOpenMiniSakiReview,
+                )
+            }
+        }
+        // M2: スクショ仕分けバブル
+        miniSaki.pendingScreenshot?.takeIf { miniSaki.enabled }?.let { shot ->
+            item(key = "screenshot-bubble") {
+                ScreenshotBubble(
+                    screenshot = shot,
+                    onSaveMemo = onScreenshotSaveMemo,
+                    onReviewLater = onScreenshotReviewLater,
+                    onDismiss = onScreenshotDismiss,
+                )
+            }
+        }
+        // M4: 予定 5 分前プレフライト
+        miniSaki.activePreflight?.takeIf { miniSaki.enabled }?.let { pf ->
+            item(key = "preflight-banner") {
+                PreflightBanner(preflight = pf, onDismiss = onDismissPreflight)
             }
         }
         // メディアプレイヤー(MD1): 時計ブロックの直下。設定 `Media Player` が ON で、再生中(または一時停止から 5 分以内)のとき。

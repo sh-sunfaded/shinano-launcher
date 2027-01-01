@@ -12,6 +12,23 @@
     <!-- 本人が設定した API サーバとの通信だけに使う(SPEC-M18 第9節)。設定するまで通信しない。 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- ミニ咲季 M2: Wi-Fi 接続状態と自宅エンドポイント疎通による二値判定(位置情報権限は不要)。通常権限。 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- ミニ咲季 M2: スクショ仕分けバブル用(オプトイン、オンにしたときだけ許可を求める)。 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+
+    <!-- ミニ咲季 M4: 予定 5 分前プレフライト(オプトイン)。 -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
+    <!-- ミニ咲季 M4: 外出予定駆動の単発測位のみ(ENG-12 第8節。常時追跡・背景位置情報は宣言しない)。 -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- ミニ咲季 M4: NFC フェーズ切替。通常権限。 -->
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+
     <!-- Android 11+ のパッケージ可視性: 起動可能アプリを LauncherApps で全件列挙するために必要。権限ではない。 -->
     <queries>
         <intent>
@@ -60,6 +77,35 @@
         <receiver
             android:name=".service.DigestReceiver"
             android:exported="false" />
+
+        <!-- ミニ咲季 M2: 共有ターゲット「咲季に送る」(ENG-14)。 -->
+        <activity
+            android:name=".minisaki.ui.ShareCaptureActivity"
+            android:exported="true"
+            android:label="@string/share_to_saki_label"
+            android:theme="@style/Theme.ShinanoLauncher"
+            android:excludeFromRecents="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- ミニ咲季 M4: NFC フェーズ切替(ENG-16)。Suica 等の無関係なタグに反応しないよう shinano:// スキームの NDEF のみ受ける。 -->
+        <activity
+            android:name=".minisaki.ui.NfcPhaseActivity"
+            android:exported="true"
+            android:label="@string/nfc_phase_label"
+            android:theme="@style/Theme.ShinanoLauncher"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="shinano" android:host="phase" />
+            </intent-filter>
+        </activity>
 
         <!-- 通知アクセス用のリスナー。この形でないと設定画面に現れない(SPEC 第7節)。 -->
         <service

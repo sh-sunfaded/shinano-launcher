@@ -134,6 +134,10 @@ class NotifEditor(
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return clearLateSummary(sbn)
 
         val facts = sbn.toFacts(posted.importance)
+        // ミニ咲季へ感知イベントを渡す(通知本文は渡さない)。
+        if (dev.shinano.launcher.AppContainer.isInitialized) {
+            dev.shinano.launcher.AppContainer.miniSaki.onNotificationPosted(sbn, facts.isConversation, facts.title, store.waiting().size)
+        }
         if (facts.isConversation && facts.title != null && senderKey(sbn.packageName, facts.title) in settings.notifProtectedSenders) {
             return notifier.withdraw(sbn.key)
         }
@@ -171,8 +175,15 @@ class NotifEditor(
 
     private fun personaChannel(facts: NotifFacts, config: EditorConfig): PersonaNotifier.ChannelId {
         val now = ZonedDateTime.now()
+        val isQuiet = DigestSchedule.isSleeping(now.hour * 60 + now.minute, config) || notifier.isDoNotDisturb()
+        // M3: 夜間 DND + VIP 貫通(ENG-15)。おやすみ中でも VIP 会話なら URGENT で貫通させる。
+        if (isQuiet && dev.shinano.launcher.AppContainer.isInitialized &&
+            dev.shinano.launcher.AppContainer.miniSaki.shouldBypassQuietForVip(facts.packageName, facts.title, facts.isConversation, isQuiet)
+        ) {
+            return PersonaNotifier.ChannelId.URGENT
+        }
         return when {
-            DigestSchedule.isSleeping(now.hour * 60 + now.minute, config) || notifier.isDoNotDisturb() -> PersonaNotifier.ChannelId.SILENT
+            isQuiet -> PersonaNotifier.ChannelId.SILENT
             PersonaText.isUrgent(facts.title, facts.text) -> PersonaNotifier.ChannelId.URGENT
             else -> PersonaNotifier.ChannelId.NORMAL
         }

@@ -30,6 +30,11 @@ import dev.shinano.launcher.data.SettingsRepository
 import dev.shinano.launcher.data.ShortcutRepository
 import dev.shinano.launcher.data.UsageRepository
 import dev.shinano.launcher.data.WallpaperTone
+import dev.shinano.launcher.minisaki.data.MiniSakiConfigRepository
+import dev.shinano.launcher.minisaki.data.MiniSakiEventStore
+import dev.shinano.launcher.minisaki.data.MiniSakiLifestyleStore
+import dev.shinano.launcher.minisaki.data.MiniSakiPackStore
+import dev.shinano.launcher.minisaki.data.MiniSakiRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -92,6 +97,10 @@ object AppContainer {
         private set
     lateinit var wallpaperTone: WallpaperTone
         private set
+    lateinit var miniSakiConfig: MiniSakiConfigRepository
+        private set
+    lateinit var miniSaki: MiniSakiRuntime
+        private set
 
     val isInitialized: Boolean get() = initialized
 
@@ -122,7 +131,20 @@ object AppContainer {
         )
         memos = CaptureStore(context)
         appScope.launch(Dispatchers.IO) { runCatching { memos.refresh() }.onFailure { Log.w(TAG, "could not count memos: ${it.javaClass.simpleName}") } }
-        museSync = MuseSync(context, editorConfig, notifEditor::report, memos, { settingsRepository.read().museMemo }, appScope)
+        miniSakiConfig = MiniSakiConfigRepository(context, appScope)
+        miniSaki = MiniSakiRuntime(
+            context = context,
+            configRepo = miniSakiConfig,
+            packStore = MiniSakiPackStore(context),
+            eventStore = MiniSakiEventStore(context),
+            lifestyleStore = MiniSakiLifestyleStore(context, appScope),
+            appRepository = appRepository,
+            favoritesRepository = favoritesRepository,
+            usageRepository = usageRepository,
+            captureStore = memos,
+            onSendMemos = { appScope.launch { museSync.sendMemos() } },
+        )
+        museSync = MuseSync(context, editorConfig, notifEditor::report, memos, { settingsRepository.read().museMemo }, appScope, miniSaki)
         backupManager = BackupManager(favoritesRepository, hiddenAppsRepository, popupConfigRepository, settingsRepository, usageRepository, appRepository, customIcons, editorConfig)
         wallpaperTone = WallpaperTone(context, appScope, settingsRepository.settings)
         mediaMonitor = MediaMonitor(context, appScope, settingsRepository.settings, notifBridge.listenerEnabled)

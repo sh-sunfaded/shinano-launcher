@@ -1,6 +1,6 @@
 # Shinano Launcher
 
-Android 用ホームアプリ(ランチャー)。仕様の正本は `docs/SPEC.md`(v0.3)・`docs/SPEC-v0.2.md`(食い違えば v0.2 が優先)・`docs/SPEC-M16.md`(M16 の追加分。食い違えば M16 が優先)・`docs/SPEC-M18.md`(M18〜M23 の通知の編集長。食い違えば M18 が優先)・`docs/SPEC-M26.md`(M26 のメモ。食い違えば M26 が優先)・`docs/SPEC-M27.md`(M27 のキャラクターの表情と一言。食い違えば M27 が優先)。作業の前に必ず全文を読むこと。
+Android 用ホームアプリ(ランチャー)。仕様の正本は `docs/SPEC.md`(v0.3)・`docs/SPEC-v0.2.md`(食い違えば v0.2 が優先)・`docs/SPEC-M16.md`(M16 の追加分。食い違えば M16 が優先)・`docs/SPEC-M18.md`(M18〜M23 の通知の編集長。食い違えば M18 が優先)・`docs/SPEC-M26.md`(M26 のメモ。食い違えば M26 が優先)・`docs/SPEC-M27.md`(M27 のキャラクターの表情と一言。食い違えば M27 が優先)・`docs/SPEC-mini-saki.md`(ミニ咲季統合 ENG-12〜ENG-17)。作業の前に必ず全文を読むこと。
 
 ## 進め方
 

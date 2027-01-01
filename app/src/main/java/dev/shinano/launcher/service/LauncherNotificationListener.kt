@@ -20,6 +20,7 @@ class LauncherNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
         AppContainer.notifBridge.remove(sbn)
         AppContainer.notifEditor.removed(sbn, reason)
+        if (AppContainer.isInitialized) AppContainer.miniSaki.onNotificationRemoved(sbn)
     }
 
     override fun onListenerConnected() {

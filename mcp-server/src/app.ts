@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createMcpServer } from "./mcp.ts";
-import { capturesSchema, describeInputIssues, reportSchema } from "./schema.ts";
+import { EXPRESSIONS, capturesSchema, describeInputIssues, personaEventsSchema, reportSchema, type ExpressionKey } from "./schema.ts";
 import type { Store } from "./store.ts";
 
 export interface Tokens {
@@ -11,6 +11,7 @@ export interface Tokens {
 }
 
 const MAX_BODY = 512 * 1024;
+const MAX_MCP_BODY = 16 * 1024 * 1024;
 
 class HttpError extends Error {
   readonly status: number;
@@ -33,12 +34,12 @@ function send(res: ServerResponse, status: number, body?: unknown, headers: Reco
   res.end(text);
 }
 
-async function readJson(req: IncomingMessage): Promise<unknown> {
+async function readJson(req: IncomingMessage, maxBytes = MAX_BODY): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > MAX_BODY) throw new HttpError(413, "too large");
+    if (size > maxBytes) throw new HttpError(413, "too large");
     chunks.push(chunk);
   }
   try {
@@ -51,7 +52,8 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 /** ランチャー用の `/v1/*` と、Muse 用の `/mcp`。それぞれ別のキーで守る。 */
 export function createApp(store: Store, tokens: Tokens): Server {
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const path = new URL(req.url ?? "/", "http://localhost").pathname;
+    const parsedUrl = new URL(req.url ?? "/", "http://localhost");
+    const path = parsedUrl.pathname;
     const route = `${req.method} ${path}`;
     if (route === "GET /health") return send(res, 200, { ok: true });
 
@@ -60,9 +62,9 @@ export function createApp(store: Store, tokens: Tokens): Server {
     if (!authorized(req, token)) return send(res, 401, { error: "unauthorized" }, { "www-authenticate": "Bearer" });
 
     if (path === "/mcp") {
-      // 状態を持たない形なので、POST だけを受ける。
+      // 状態を持たない形なので、POST だけを受ける。表情 PNG 同梱の propose_pack に備え上限を分ける。
       if (req.method !== "POST") return send(res, 405, { error: "method not allowed" }, { allow: "POST" });
-      const body = await readJson(req);
+      const body = await readJson(req, MAX_MCP_BODY);
       const mcp = createMcpServer(store);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on("close", () => void mcp.close());
@@ -86,6 +88,39 @@ export function createApp(store: Store, tokens: Tokens): Server {
       const body = capturesSchema.safeParse(await readJson(req));
       if (!body.success) return send(res, 422, { error: "invalid captures", issues: describeInputIssues(body.error) });
       return send(res, 200, { accepted: await store.addCaptures(body.data.captures) });
+    }
+    if (route === "GET /v1/pack") {
+      const stored = await store.pack();
+      if (!stored) return send(res, 204);
+      const etag = `"pack-${stored.pack.version}-${stored.manifest.pack_sha256.slice(0, 16)}"`;
+      return req.headers["if-none-match"] === etag ? send(res, 304, undefined, { etag }) : send(res, 200, stored, { etag });
+    }
+    if (req.method === "GET" && path.startsWith("/v1/pack/expressions/")) {
+      const rawName = path.slice("/v1/pack/expressions/".length).replace(/\.png$/, "");
+      if (!(EXPRESSIONS as readonly string[]).includes(rawName)) throw new HttpError(404, "not found");
+      const versionParam = parsedUrl.searchParams.get("version");
+      const version = versionParam && /^\d+$/.test(versionParam) ? Number(versionParam) : undefined;
+      const expr = await store.packExpression(rawName as ExpressionKey, version);
+      if (!expr) throw new HttpError(404, "not found");
+      res.writeHead(200, {
+        "cache-control": "no-store",
+        "content-type": "image/png",
+        "x-content-sha256": expr.sha256,
+      });
+      res.end(expr.bytes);
+      return;
+    }
+    if (route === "POST /v1/persona-events") {
+      const events = personaEventsSchema.safeParse(await readJson(req));
+      if (!events.success) return send(res, 422, { error: "invalid persona events", issues: describeInputIssues(events.error) });
+      await store.addPersonaEvents(events.data);
+      return send(res, 204);
+    }
+    if (route === "GET /v1/briefing") {
+      const briefing = await store.briefing();
+      if (!briefing) return send(res, 204);
+      const etag = `"briefing-${briefing.version}-${briefing.content_hash.slice(0, 16)}"`;
+      return req.headers["if-none-match"] === etag ? send(res, 304, undefined, { etag }) : send(res, 200, briefing, { etag });
     }
     throw new HttpError(404, "not found");
   }

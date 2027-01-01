@@ -9,6 +9,10 @@
     <exclude domain="database" path="notif_editor.db-journal" />
     <exclude domain="database" path="notif_editor.db-wal" />
     <exclude domain="database" path="notif_editor.db-shm" />
+    <exclude domain="database" path="mini_saki_events.db" />
+    <exclude domain="database" path="mini_saki_events.db-journal" />
+    <exclude domain="database" path="mini_saki_events.db-wal" />
+    <exclude domain="database" path="mini_saki_events.db-shm" />
     <exclude domain="sharedpref" path="muse_connection.xml" />
     <exclude domain="sharedpref" path="persona_mood.xml" />
 </full-backup-content>
